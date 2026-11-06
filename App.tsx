@@ -1,7 +1,8 @@
 import { mount, signal, Text, View } from "nsh";
-import { Button, Tab, Tabs } from "nsh/base";
+import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
-import { focusRing, focusRingInset, formatBytes } from "./ui/common";
+import { formatBytes } from "./ui/common";
+import { ActionButton, PageTab } from "./ui/controls";
 import { Files, Issues } from "./ui/Files";
 import { Objects } from "./ui/Objects";
 import { Overview } from "./ui/Overview";
@@ -9,17 +10,6 @@ import { Settings } from "./ui/Settings";
 import type { Report } from "./ui/types";
 
 type TabId = "overview" | "objects" | "settings" | "files" | "issues";
-
-function OpenButton(props: { onPress: () => void; primary?: boolean }) {
-  return (
-    <Button
-      onPress={props.onPress}
-      class={`${props.primary ? "rounded-md bg-primary px-4 py-2 active:opacity-80" : "rounded-md border border-border px-3 py-1.5 hover:bg-muted"} ${focusRing}`}
-    >
-      <Text class={props.primary ? "text-primary-foreground font-medium" : "text-sm text-foreground"}>Open 3MF…</Text>
-    </Button>
-  );
-}
 
 function App() {
   const report = signal<Report | null>(null);
@@ -82,12 +72,11 @@ function App() {
         else={
           <View class="flex-1 items-center justify-center p-8">
             <View
-              class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
-              style={{ minWidth: 420 }}
+              class={`min-w-md items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
             >
               <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
               <Text class="text-muted-foreground">Drop a .3mf project here, or</Text>
-              <OpenButton primary onPress={pick} />
+              <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
               <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
             </View>
@@ -104,7 +93,7 @@ function App() {
                 </Text>
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
-              <OpenButton onPress={pick} />
+              <ActionButton label="Open 3MF…" onPress={pick} />
             </View>
             <If when={error()}>
               {(msg) => <Text class="text-destructive px-5 pb-2 text-sm">{msg()}</Text>}
@@ -114,15 +103,7 @@ function App() {
             </If>
             <Tabs class="flex-row gap-1 px-4 border-b border-border">
               <Each of={tabs()} key={(t) => t[0]}>
-                {(t) => (
-                  <Tab
-                    selected={tab() === t()[0]}
-                    onPress={() => tab.set(t()[0])}
-                    class={`group px-3 py-2 border-b-2 border-transparent selected:border-primary ${focusRingInset}`}
-                  >
-                    <Text class="text-sm text-muted-foreground group-selected:text-foreground">{t()[1]}</Text>
-                  </Tab>
-                )}
+                {(t) => <PageTab label={t()[1]} selected={tab() === t()[0]} onPress={() => tab.set(t()[0])} />}
               </Each>
             </Tabs>
             <View class="flex-1">

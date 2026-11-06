@@ -1,6 +1,5 @@
 import { computed, List, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
-import { Badge, focusRing } from "./common";
+import { Badge, TextField, ToggleButton } from "./controls";
 import type { Setting } from "./types";
 
 export function Settings(props: { settings: Setting[] }) {
@@ -19,20 +18,18 @@ export function Settings(props: { settings: Setting[] }) {
   return (
     <View class="flex-1">
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
-        <Input
+        <TextField
           testID="search"
-          class="flex-1 rounded-md border border-input px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground"
           placeholder={`Search ${props.settings.length} settings by key or value`}
           value={query()}
-          onChange={(e) => query.set(e.value)}
+          onChange={(q) => query.set(q)}
         />
-        <Button
+        <ToggleButton
+          size="md"
+          label={`Changed from system (${changedCount()})`}
           selected={onlyChanged()}
           onPress={() => onlyChanged.update((v) => !v)}
-          class={`group rounded-md border border-border px-3 py-1.5 selected:bg-primary ${focusRing}`}
-        >
-          <Text class="text-sm text-foreground group-selected:text-primary-foreground">Changed from system ({changedCount()})</Text>
-        </Button>
+        />
         <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
       </View>
       <If when={props.settings.length > 0} else={<Text class="p-5 text-muted-foreground">This file has no project settings.</Text>}>
@@ -44,9 +41,9 @@ export function Settings(props: { settings: Setting[] }) {
         >
           {(s) => (
             <View class="flex-row gap-3 px-5 py-1.5 border-b border-border items-start">
-              <Text class="text-foreground text-sm font-mono" style={{ width: 300 }}>{s().key}</Text>
+              <Text class="w-72 text-foreground text-sm font-mono">{s().key}</Text>
               <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 4 }}>{s().value}</Text>
-              <View class="flex-row gap-1" style={{ width: 160, justifyContent: "flex-end" }}>
+              <View class="w-40 flex-row justify-end gap-1">
                 <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
               </View>
             </View>

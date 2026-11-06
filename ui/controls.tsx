@@ -1,0 +1,151 @@
+// The app's styled controls: nsh/base's behavior with the app's look, from the
+// theme's tokens (nsh.json) and Tailwind's scale. Pages compose these rather
+// than styling base components themselves.
+import { Image, Text, token, View, type ImageAsset, type InputRef } from "nsh";
+import { Button, Input, Tab } from "nsh/base";
+
+/** The keyboard focus outline of a control; inset where its parent clips (list rows, tabs).
+ * An outline: `ring-*` draws nothing on macOS. */
+export const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+export const focusRingInset = "focus:outline-2 focus:-outline-offset-2 focus:outline-ring";
+
+/** How much an action stands out: `primary` only for a decision area's default commit. */
+export type ActionVariant = "default" | "primary" | "ghost";
+
+const actionVariants = {
+  default: { box: "border border-border hover:bg-muted active:bg-muted", text: "text-foreground" },
+  primary: { box: "bg-primary active:opacity-80", text: "text-primary-foreground" },
+  ghost: { box: "hover:bg-muted active:bg-muted", text: "text-muted-foreground" },
+} as const;
+
+const actionSizes = {
+  sm: { box: "px-2 py-1", text: "text-xs" },
+  md: { box: "px-3 py-1.5", text: "text-sm" },
+  lg: { box: "px-4 py-2", text: "text-base font-medium" },
+} as const;
+
+/** A button with a label. */
+export function ActionButton(props: {
+  label: string;
+  onPress: () => void;
+  variant?: ActionVariant;
+  size?: keyof typeof actionSizes;
+  disabled?: boolean;
+  tooltip?: string;
+}) {
+  const variant = () => actionVariants[props.variant ?? "default"];
+  const size = () => actionSizes[props.size ?? "md"];
+  return (
+    <Button
+      onPress={props.onPress}
+      disabled={props.disabled}
+      tooltip={props.tooltip}
+      class={`rounded-md items-center justify-center disabled:opacity-40 ${variant().box} ${size().box} ${focusRing}`}
+    >
+      <Text class={`${variant().text} ${size().text}`}>{props.label}</Text>
+    </Button>
+  );
+}
+
+/** A button showing only an icon of `ui/icons`: `label` is what screen readers say and its
+ * tooltip, followed there by its `shortcut` (`keymap.label("mod+g")`) when it has one. */
+export function IconButton(props: { icon: ImageAsset; label: string; onPress: () => void; disabled?: boolean; shortcut?: string }) {
+  return (
+    <Button
+      onPress={props.onPress}
+      disabled={props.disabled}
+      tooltip={props.shortcut ? `${props.label} (${props.shortcut})` : props.label}
+      accessibilityLabel={props.label}
+      class={`rounded p-1 hover:bg-muted active:bg-muted disabled:opacity-30 ${focusRing}`}
+    >
+      <Image src={props.icon} class="size-4" style={{ tintColor: token("foreground") }} />
+    </Button>
+  );
+}
+
+/** A button that stays pressed while `selected`: a filter or an option of a search.
+ * `sm` is a compact option inside a bar (`Aa`), `md` a standalone filter. */
+export function ToggleButton(props: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  size?: "sm" | "md";
+  /** What screen readers say and the tooltip, when `label` is a symbol. */
+  description?: string;
+}) {
+  const md = () => props.size === "md";
+  return (
+    <Button
+      selected={props.selected}
+      onPress={props.onPress}
+      tooltip={props.description}
+      accessibilityLabel={props.description}
+      class={`group rounded-md selected:bg-primary ${md() ? "border border-border px-3 py-1.5" : "px-1.5 py-0.5 hover:bg-muted"} ${focusRing}`}
+    >
+      <Text class={`group-selected:text-primary-foreground ${md() ? "text-sm text-foreground" : "text-xs font-mono text-muted-foreground"}`}>
+        {props.label}
+      </Text>
+    </Button>
+  );
+}
+
+/** A one-line text field. */
+export function TextField(props: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  testID?: string;
+  ref?: (input: InputRef) => void;
+  /** Return reports `onSubmit` and keeps the focus (a search); without it, it leaves the field. */
+  onSubmit?: () => void;
+}) {
+  return (
+    <Input
+      ref={(r) => props.ref?.(r)}
+      testID={props.testID}
+      class={`flex-1 rounded-md border border-input px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${focusRing}`}
+      placeholder={props.placeholder}
+      value={props.value}
+      onChange={(e) => props.onChange(e.value)}
+      submitBehavior={props.onSubmit ? "submit" : undefined}
+      onSubmit={() => props.onSubmit?.()}
+    />
+  );
+}
+
+/** One tab of a page's tab bar (in `Tabs`): underlined while selected. */
+export function PageTab(props: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Tab
+      selected={props.selected}
+      onPress={props.onPress}
+      class={`group px-3 py-2 border-b-2 border-transparent selected:border-primary ${focusRingInset}`}
+    >
+      <Text class="text-sm text-muted-foreground group-selected:text-foreground">{props.label}</Text>
+    </Tab>
+  );
+}
+
+/** A badge's colors by meaning, from the theme (`nsh.json`): a status, or a kind of archive entry. */
+const badgeTones = {
+  muted: { box: "bg-muted", text: "text-foreground" },
+  destructive: { box: "bg-destructive/15", text: "text-destructive" },
+  warning: { box: "bg-warning/15", text: "text-warning" },
+  info: { box: "bg-info/15", text: "text-info" },
+  model: { box: "bg-kind-model/15", text: "text-kind-model" },
+  image: { box: "bg-kind-image/15", text: "text-kind-image" },
+  gcode: { box: "bg-kind-gcode/15", text: "text-kind-gcode" },
+  config: { box: "bg-kind-config/15", text: "text-kind-config" },
+} as const;
+
+export type BadgeTone = keyof typeof badgeTones;
+
+/** A small rounded label, neutral unless its `tone` means something. */
+export function Badge(props: { label: string; tone?: BadgeTone }) {
+  const tone = () => badgeTones[props.tone ?? "muted"];
+  return (
+    <View class={`rounded px-1.5 py-0.5 ${tone().box}`}>
+      <Text class={`text-xs ${tone().text}`}>{props.label}</Text>
+    </View>
+  );
+}

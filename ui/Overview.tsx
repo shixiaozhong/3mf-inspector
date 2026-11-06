@@ -1,14 +1,15 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Badge, Field, focusRing, formatBytes, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
+import { Badge, focusRing } from "./controls";
+import { Field, formatBytes, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
 import type { Plate, Report } from "./types";
 
 function PlateCard(props: { path: string; plate: Plate }) {
   const p = () => props.plate;
   return (
-    <View class="rounded-lg border border-border bg-card p-3 gap-2" style={{ width: 220 }}>
-      <If when={p().thumbnail} else={<View class="rounded-md bg-muted items-center justify-center" style={{ width: 194, height: 194 }}><Text class="text-xs text-muted-foreground">No thumbnail</Text></View>}>
-        {(t) => <Thumbnail path={props.path} entry={t()} size={194} />}
+    <View class="w-56 rounded-lg border border-border bg-card p-3 gap-2">
+      <If when={p().thumbnail} else={<View class="size-48 rounded-md bg-muted items-center justify-center"><Text class="text-xs text-muted-foreground">No thumbnail</Text></View>}>
+        {(t) => <Thumbnail path={props.path} entry={t()} />}
       </If>
       <View class="flex-row items-center gap-2">
         <Text class="text-foreground font-semibold">Plate {p().index}</Text>
@@ -81,7 +82,7 @@ export function Overview(props: { report: Report; onShowIssues: () => void }) {
       </View>
 
       <View class="flex-row flex-wrap gap-8">
-        <View class="gap-1" style={{ minWidth: 340, flex: 1 }}>
+        <View class="min-w-80 flex-1 gap-1">
           <SectionTitle title="Project" />
           <Field label="Application" value={s().application} />
           <Field label="3MF version" value={s().formatVersion} />
@@ -91,7 +92,7 @@ export function Overview(props: { report: Report; onShowIssues: () => void }) {
           <Field label="Objects" value={`${s().objectCount} · ${formatCount(s().triangleCount)} triangles`} />
           <Field label="Sliced" value={s().sliced ? "Yes" : "No"} />
         </View>
-        <View class="gap-1" style={{ minWidth: 340, flex: 1 }}>
+        <View class="min-w-80 flex-1 gap-1">
           <SectionTitle title="Presets" />
           <If when={s().hasProjectSettings} else={<Text class="text-sm text-muted-foreground py-1">No project settings in this file.</Text>}>
             <Field label="Printer" value={s().printer} />
@@ -109,9 +110,9 @@ export function Overview(props: { report: Report; onShowIssues: () => void }) {
           <Each of={s().filaments}>
             {(f) => (
               <View class="flex-row items-center gap-3 py-1">
-                <Text class="text-sm text-muted-foreground" style={{ width: 20 }}>{f().index}</Text>
-                <Swatch color={f().color} size={16} />
-                <Text class="text-foreground text-sm" style={{ width: 60 }}>{f().kind || "—"}</Text>
+                <Text class="w-5 text-sm text-muted-foreground">{f().index}</Text>
+                <Swatch color={f().color} />
+                <Text class="w-16 text-foreground text-sm">{f().kind || "—"}</Text>
                 <Text class="text-foreground text-sm flex-1">{f().preset || "—"}</Text>
                 <Text class="text-xs text-muted-foreground">{f().color}</Text>
               </View>

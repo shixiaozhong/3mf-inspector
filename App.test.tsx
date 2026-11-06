@@ -1,6 +1,8 @@
 // `nsh test` runs this headless after `cargo test`: drop fixtures on the app
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
+import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
+import type { Entry } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
 const desktop = { platform: "macos", width: 1100, height: 800 } as const;
@@ -52,7 +54,7 @@ test("previews a file", async () => {
   await app.press("Metadata/");
   await app.press("project_settings.config");
   await app.waitFor('text:  "layer_height": "0.2",');
-  await app.press("✕");
+  await app.press("label:Close preview");
   expect(app.texts()).not.toContain('  "layer_height": "0.2",');
   await app.press("3D/");
   await app.press("Objects/");
@@ -83,12 +85,12 @@ test("a second press on a file closes its preview", async () => {
   await app.press("project_settings.config");
   await app.waitFor("id:preview");
   await app.press("project_settings.config");
-  await app.waitUntil(() => !app.texts().includes("✕"));
+  await app.waitUntil(() => !app.texts().includes("Aa"));
   await app.press("project_settings.config");
   await app.waitFor("id:preview");
   // A folder's press leaves the preview open.
   await app.press("_rels/");
-  expect(app.texts()).toContain("✕");
+  expect(app.texts()).toContain("Aa");
 });
 
 test("finds in a preview", async () => {
@@ -99,11 +101,11 @@ test("finds in a preview", async () => {
   await app.waitFor("id:find");
   await app.type("id:find", "1.75");
   await app.waitFor("text:4 found");
-  await app.press("↓");
+  await app.press("label:Next match");
   await app.waitFor("text:1 / 4");
-  await app.press("↓");
+  await app.press("label:Next match");
   await app.waitFor("text:2 / 4");
-  await app.press("↑");
+  await app.press("label:Previous match");
   await app.waitFor("text:1 / 4");
   // Kept when another file opens.
   await app.press("model_settings.config");
@@ -140,13 +142,38 @@ test("the preview's icon buttons have names", async () => {
   await app.press("label:Match case");
   await app.press("label:Regular expression");
   await app.press("label:Close preview");
-  await app.waitUntil(() => !app.texts().includes("✕"));
+  await app.waitUntil(() => !app.texts().includes("Aa"));
 });
 
 test("the issue summary opens the Issues tab", async () => {
   const app = await openCube();
   await app.press("text:⚠ 0 errors, 3 warnings");
   await app.waitFor("text:Plate 1 names thumbnail Metadata/plate_1.png, which is not in the archive");
+});
+
+test("the arrow keys move through the file tree", () => {
+  const entry = (name: string): Entry => ({ name, size: 1, compressedSize: 1, kind: "other" });
+  const tree = buildTree(["3D/Objects/Cube_1.model", "3D/3dmodel.model", "Metadata/a.config", "[Content_Types].xml"].map(entry));
+  const open = new Set(["dir:3D/", "dir:3D/Objects/"]);
+  const rows = visibleRows(tree, open);
+  // 3D/ ▾, Objects/ ▾, Cube_1.model, 3dmodel.model, Metadata/ ▸, [Content_Types].xml
+  expect(rows.map((r) => r.id)).toEqual([
+    "dir:3D/", "dir:3D/Objects/", "3D/Objects/Cube_1.model", "3D/3dmodel.model", "dir:Metadata/", "[Content_Types].xml",
+  ]);
+  const key = (id: string, k: "up" | "down" | "left" | "right") => treeKeyAction(rows, open, id, k);
+  expect(key("dir:3D/", "up")).toBe(null);
+  expect(key("dir:3D/", "down")).toEqual({ focus: "dir:3D/Objects/" });
+  expect(key("[Content_Types].xml", "down")).toBe(null);
+  expect(key("3D/3dmodel.model", "up")).toEqual({ focus: "3D/Objects/Cube_1.model" });
+  // Right: a closed folder opens, an open one goes to its first child, a file does nothing.
+  expect(key("dir:Metadata/", "right")).toEqual({ expand: "dir:Metadata/" });
+  expect(key("dir:3D/", "right")).toEqual({ focus: "dir:3D/Objects/" });
+  expect(key("3D/3dmodel.model", "right")).toBe(null);
+  // Left: an open folder closes, anything else goes to its folder, the top level stays.
+  expect(key("dir:3D/Objects/", "left")).toEqual({ collapse: "dir:3D/Objects/" });
+  expect(key("3D/Objects/Cube_1.model", "left")).toEqual({ focus: "dir:3D/Objects/" });
+  expect(key("dir:Metadata/", "left")).toBe(null);
+  expect(key("[Content_Types].xml", "left")).toBe(null);
 });
 
 test("reports a file that is not a 3MF", async () => {

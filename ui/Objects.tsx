@@ -1,6 +1,7 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Collapsible } from "nsh/base";
-import { Badge, focusRingInset, formatCount, subtypeName } from "./common";
+import { formatCount, subtypeName } from "./common";
+import { Badge, focusRingInset } from "./controls";
 import type { Kv, Obj, Part } from "./types";
 
 function KvList(props: { items: Kv[] }) {
@@ -69,7 +70,7 @@ function ObjectCard(props: { object: Obj }) {
           onPress={() => open.update((v) => !v)}
           class={`flex-row items-center gap-3 px-4 py-3 rounded-lg ${focusRingInset}`}
         >
-          <Text class="text-muted-foreground" style={{ width: 12 }}>{open() ? "▾" : "▸"}</Text>
+          <Text class="w-3 text-muted-foreground">{open() ? "▾" : "▸"}</Text>
           <Text class="text-foreground font-medium flex-1" style={{ numberOfLines: 1 }}>{o().name}</Text>
           <If when={changed() > 0}>
             <Badge label={`${changed()} overrides`} tone="info" />

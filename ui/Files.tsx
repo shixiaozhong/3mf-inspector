@@ -1,9 +1,13 @@
-import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, token, View, type ImageAsset, type InputRef, type Signal } from "nsh";
+import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, View, type InputRef, type ListRef, type Signal, type ViewRef } from "nsh";
+import { Button, Editor, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
+import { Inspector, type FilePreview } from "3mf-inspector/native";
+import { formatBytes } from "./common";
+import { Badge, type BadgeTone, focusRingInset, IconButton, TextField, ToggleButton } from "./controls";
+import chevronDownIcon from "./icons/chevron-down.svg";
+import chevronUpIcon from "./icons/chevron-up.svg";
+import closeIcon from "./icons/close.svg";
 import collapseAllIcon from "./icons/collapse-all.svg";
 import expandAllIcon from "./icons/expand-all.svg";
-import { Button, Editor, Input, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
-import { Inspector, type FilePreview } from "3mf-inspector/native";
-import { Badge, type BadgeTone, focusRing, focusRingInset, formatBytes } from "./common";
 import type { Entry, Issue } from "./types";
 
 function ImagePreview(props: { path: string; entry: string }) {
@@ -41,20 +45,6 @@ export interface Find {
   regex: Signal<boolean>;
 }
 
-function Toggle(props: { label: string; tooltip: string; on: Signal<boolean> }) {
-  return (
-    <Button
-      selected={props.on()}
-      onPress={() => props.on.update((v) => !v)}
-      tooltip={props.tooltip}
-      accessibilityLabel={props.tooltip}
-      class={`group rounded px-1.5 py-0.5 hover:bg-muted selected:bg-primary ${focusRing}`}
-    >
-      <Text class="text-xs font-mono text-muted-foreground group-selected:text-primary-foreground">{props.label}</Text>
-    </Button>
-  );
-}
-
 function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext: () => void; onPrevious: () => void }) {
   let input: InputRef | undefined;
   keymap.bind({
@@ -72,41 +62,34 @@ function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext:
   };
   return (
     <View class="flex-row items-center gap-1.5 px-3 py-1.5 border-b border-border">
-      <Input
+      <TextField
         ref={(r) => (input = r)}
         testID="find"
-        class="flex-1 rounded-md border border-input px-2 py-1 text-sm text-foreground placeholder:text-muted-foreground"
         placeholder={`Find (${keymap.label("mod+f")})`}
         value={props.find.query()}
-        onChange={(e) => props.find.query.set(e.value)}
-        submitBehavior="submit"
+        onChange={(q) => props.find.query.set(q)}
         onSubmit={() => props.onNext()}
       />
       <Text
-        class={`text-xs ${props.result?.error ? "text-destructive" : "text-muted-foreground"}`}
-        style={{ minWidth: 76, textAlign: "right" }}
+        class={`min-w-20 text-right text-xs ${props.result?.error ? "text-destructive" : "text-muted-foreground"}`}
         tooltip={props.result?.error ?? undefined}
       >
         {status()}
       </Text>
-      <Toggle label="Aa" tooltip="Match case" on={props.find.caseSensitive} />
-      <Toggle label=".*" tooltip="Regular expression" on={props.find.regex} />
-      <Button
-        onPress={props.onPrevious}
-        tooltip={`Previous match (${keymap.label("mod+shift+g")})`}
-        accessibilityLabel="Previous match"
-        class={`rounded px-1.5 py-0.5 hover:bg-muted ${focusRing}`}
-      >
-        <Text class="text-sm text-muted-foreground">↑</Text>
-      </Button>
-      <Button
-        onPress={props.onNext}
-        tooltip={`Next match (${keymap.label("mod+g")}, Enter)`}
-        accessibilityLabel="Next match"
-        class={`rounded px-1.5 py-0.5 hover:bg-muted ${focusRing}`}
-      >
-        <Text class="text-sm text-muted-foreground">↓</Text>
-      </Button>
+      <ToggleButton
+        label="Aa"
+        description="Match case"
+        selected={props.find.caseSensitive()}
+        onPress={() => props.find.caseSensitive.update((v) => !v)}
+      />
+      <ToggleButton
+        label=".*"
+        description="Regular expression"
+        selected={props.find.regex()}
+        onPress={() => props.find.regex.update((v) => !v)}
+      />
+      <IconButton icon={chevronUpIcon} label="Previous match" shortcut={keymap.label("mod+shift+g")} onPress={props.onPrevious} />
+      <IconButton icon={chevronDownIcon} label="Next match" shortcut={keymap.label("mod+g")} onPress={props.onNext} />
     </View>
   );
 }
@@ -195,14 +178,7 @@ function FilePreview(props: { path: string; entry: Entry; find: Find; onClose: (
           {props.entry.name}
         </Text>
         <Text class="text-xs text-muted-foreground">{formatBytes(props.entry.size)}</Text>
-        <Button
-          onPress={props.onClose}
-          tooltip="Close preview"
-          accessibilityLabel="Close preview"
-          class={`rounded px-2 py-0.5 hover:bg-muted ${focusRing}`}
-        >
-          <Text class="text-sm text-muted-foreground">✕</Text>
-        </Button>
+        <IconButton icon={closeIcon} label="Close preview" onPress={props.onClose} />
       </View>
       <If when={props.entry.kind === "image"} else={<TextPreview path={props.path} entry={props.entry} find={props.find} />}>
         <ImagePreview path={props.path} entry={props.entry.name} />
@@ -212,7 +188,7 @@ function FilePreview(props: { path: string; entry: Entry; find: Find; onClose: (
 }
 
 /** A row of the file tree: a folder (`dir:3D/Objects/`) or a file (its name). */
-interface Row {
+export interface Row {
   id: string;
   label: string;
   depth: number;
@@ -222,7 +198,7 @@ interface Row {
 }
 
 /** The archive's entries as folders and files, folders first, each by name. */
-function buildTree(entries: Entry[]): Row[] {
+export function buildTree(entries: Entry[]): Row[] {
   const root: Row = { id: "", label: "", depth: -1, folder: { count: 0, size: 0, children: [] } };
   const dirs = new Map<string, Row>([["", root]]);
   for (const e of entries) {
@@ -250,7 +226,7 @@ function buildTree(entries: Entry[]): Row[] {
 }
 
 /** The rows shown: each folder's children while it is expanded. */
-function visibleRows(rows: Row[], expanded: Set<string>, out: Row[] = []): Row[] {
+export function visibleRows(rows: Row[], expanded: Set<string>, out: Row[] = []): Row[] {
   for (const row of rows) {
     out.push(row);
     if (row.folder && expanded.has(row.id)) visibleRows(row.folder.children, expanded, out);
@@ -258,39 +234,89 @@ function visibleRows(rows: Row[], expanded: Set<string>, out: Row[] = []): Row[]
   return out;
 }
 
-/** A small icon button: `label` is its tooltip and what screen readers say. */
-function IconButton(props: { icon: ImageAsset; label: string; disabled?: boolean; onPress: () => void }) {
-  return (
-    <Button
-      disabled={props.disabled}
-      onPress={props.onPress}
-      tooltip={props.label}
-      accessibilityLabel={props.label}
-      class={`rounded p-1 hover:bg-muted disabled:opacity-30 ${focusRing}`}
-    >
-      <Image src={props.icon} style={{ width: 16, height: 16, tintColor: token("foreground") }} />
-    </Button>
-  );
+/** An arrow key in the tree. */
+export type TreeKey = "up" | "down" | "left" | "right";
+
+/** What an arrow key does from the row `id` among the visible `rows`, as file managers do: up and
+ * down move; right opens a folder, then goes to its first child; left closes a folder, else goes
+ * to the folder around the row. `null`: nothing. */
+export function treeKeyAction(
+  rows: Row[],
+  expanded: Set<string>,
+  id: string,
+  key: TreeKey,
+): { focus: string } | { expand: string } | { collapse: string } | null {
+  const at = rows.findIndex((r) => r.id === id);
+  if (at < 0) return null;
+  const row = rows[at];
+  switch (key) {
+    case "up":
+      return at > 0 ? { focus: rows[at - 1].id } : null;
+    case "down":
+      return at < rows.length - 1 ? { focus: rows[at + 1].id } : null;
+    case "right":
+      if (!row.folder) return null;
+      if (!expanded.has(row.id)) return { expand: row.id };
+      return row.folder.children.length > 0 ? { focus: rows[at + 1].id } : null;
+    case "left": {
+      if (row.folder && expanded.has(row.id)) return { collapse: row.id };
+      const parent = parentFolderId(row.id);
+      return parent ? { focus: parent } : null;
+    }
+    default:
+      return null;
+  }
 }
+
+/** The folder a row is in: `dir:3D/` for `3D/3dmodel.model` and for `dir:3D/Objects/`. */
+function parentFolderId(id: string): string | null {
+  const path = id.startsWith("dir:") ? id.slice(4, -1) : id;
+  const cut = path.lastIndexOf("/");
+  return cut < 0 ? null : `dir:${path.slice(0, cut + 1)}`;
+}
+
+/** A row's leading inset by its depth in the tree: a level is 16 points (`ps-4`) past
+ * the list's 12; deeper levels than these stay at the last. */
+const indents = ["ps-3", "ps-7", "ps-11", "ps-15", "ps-19", "ps-23"];
 
 /** A kind of entry in its own color; "other" stays neutral. */
 const kindTone = (kind: Entry["kind"]): BadgeTone => (kind === "other" ? "muted" : kind);
 
-/** A row of the tree: pressed, never selected as text (the window's texts are selectable). */
-function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compact: boolean; onPress: () => void }) {
+/** A row of the tree, never selected as text (the window's texts are selectable). A pressable
+ * view rather than a `Button`: it reports the keyboard focus (`onFocus`, for the arrow keys) and
+ * says whether its folder is expanded, which a `Button` does not; Space and Return press it. */
+function FileRow(props: {
+  row: Row;
+  expanded: boolean;
+  previewed: boolean;
+  compact: boolean;
+  onPress: () => void;
+  onFocus: () => void;
+  onBlur: () => void;
+  /** Called with this cell's view for the row it shows now (cells are reused for other rows). */
+  onNode: (node: ViewRef) => () => void;
+}) {
   const row = () => props.row;
+  let node: ViewRef | undefined;
+  effect(() => {
+    props.row.id; // again for each row the cell shows
+    if (node) cleanup(props.onNode(node));
+  });
   return (
-    <Button
-      selected={props.previewed}
+    <View
+      ref={(n) => (node = n)}
+      role="button"
+      accessibilityState={{ selected: props.previewed, expanded: row().folder ? props.expanded : undefined }}
       onPress={props.onPress}
-      class={`flex-row items-center gap-2 pr-5 py-1.5 border-b border-border hover:bg-muted selected:bg-accent select-none ${focusRingInset}`}
-      style={{ paddingLeft: 12 + row().depth * 18 }}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
+      class={`flex-row items-center gap-2 pe-5 py-1.5 border-b border-border hover:bg-muted selected:bg-accent select-none ${indents[Math.min(row().depth, indents.length - 1)]} ${focusRingInset}`}
     >
       <If
         when={row().entry}
         else={
           <>
-            <Text class="text-xs text-muted-foreground" style={{ width: 14 }}>{props.expanded ? "▾" : "▸"}</Text>
+            <Text class="w-3.5 text-xs text-muted-foreground">{props.expanded ? "▾" : "▸"}</Text>
             <Text class="text-foreground text-sm font-mono font-medium flex-1" style={{ numberOfLines: 1 }}>{row().label}/</Text>
             <Text class="text-xs text-muted-foreground">
               {row().folder?.count} {row().folder?.count === 1 ? "file" : "files"} · {formatBytes(row().folder?.size ?? 0)}
@@ -301,21 +327,21 @@ function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compa
         {(e) => (
           <>
             {/* Where a folder has its chevron: names line up with their sibling folders'. */}
-            <View style={{ width: 14 }} />
+            <View class="w-3.5" />
             <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
               {row().label}
             </Text>
-            <View class="flex-row" style={{ width: 64, justifyContent: "flex-end" }}>
+            <View class="w-16 flex-row justify-end">
               <Badge label={e().kind} tone={kindTone(e().kind)} />
             </View>
-            <Text class="text-xs text-muted-foreground" style={{ width: 80, textAlign: "right" }}>{formatBytes(e().size)}</Text>
+            <Text class="w-20 text-right text-xs text-muted-foreground">{formatBytes(e().size)}</Text>
             <If when={!props.compact}>
-              <Text class="text-xs text-muted-foreground" style={{ width: 90, textAlign: "right" }}>{formatBytes(e().compressedSize)} zip</Text>
+              <Text class="w-24 text-right text-xs text-muted-foreground">{formatBytes(e().compressedSize)} zip</Text>
             </If>
           </>
         )}
       </If>
-    </Button>
+    </View>
   );
 }
 
@@ -340,14 +366,59 @@ export function Files(props: { path: string; entries: Entry[] }) {
   const allExpanded = () => folderIds().every((id) => expanded().has(id));
   const current = computed(() => byName().get(previewed() ?? "") ?? null);
   const total = () => props.entries.reduce((n, e) => n + e.size, 0);
-  const press = (row: Row) => {
-    if (row.entry) return previewed.set(previewed() === row.id ? null : row.id);
-    expanded.update((open) => {
-      const next = new Set(open);
-      if (!next.delete(row.id)) next.add(row.id);
+  const setFolder = (id: string, open: boolean) =>
+    expanded.update((folders) => {
+      const next = new Set(folders);
+      if (open) next.add(id);
+      else next.delete(id);
       return next;
     });
+  const press = (row: Row) => {
+    if (row.entry) return previewed.set(previewed() === row.id ? null : row.id);
+    setFolder(row.id, !expanded().has(row.id));
   };
+
+  // The arrow keys move through the tree while one of its rows has the keyboard focus; bound
+  // only then, so they stay the tabs' and the other controls' everywhere else.
+  /** The row with the keyboard focus. */
+  const focused = signal<string | null>(null);
+  /** A row to focus once its cell exists (it was scrolled to). */
+  const pending = signal<string | null>(null);
+  /** The view of each row a cell shows now. */
+  const nodes = new Map<string, ViewRef>();
+  let list: ListRef | undefined;
+  const focusRow = (id: string) => {
+    const node = nodes.get(id);
+    if (node) return node.focus();
+    pending.set(id);
+    const index = rows().findIndex((r) => r.id === id);
+    if (index >= 0) list?.scrollToIndex({ index });
+  };
+  const onNode = (id: string, node: ViewRef) => {
+    nodes.set(id, node);
+    if (pending() === id) {
+      pending.set(null);
+      node.focus();
+    }
+    return () => {
+      if (nodes.get(id) === node) nodes.delete(id);
+    };
+  };
+  const hasFocus = computed(() => focused() !== null);
+  effect(() => {
+    if (!hasFocus()) return;
+    const arrow = (key: TreeKey) => () => {
+      const id = focused();
+      const action = id ? treeKeyAction(rows(), expanded(), id, key) : null;
+      if (!action) return;
+      if ("focus" in action) focusRow(action.focus);
+      else if ("expand" in action) setFolder(action.expand, true);
+      else setFolder(action.collapse, false);
+    };
+    cleanup(
+      keymap.bind({ up: arrow("up"), down: arrow("down"), left: arrow("left"), right: arrow("right") }, { when: "notEditing", repeat: true }),
+    );
+  });
   return (
     <ResizablePanelGroup class="flex-1" handleClass="bg-transparent">
       <ResizablePanel minSize={320} size={current() ? 480 : null}>
@@ -364,7 +435,7 @@ export function Files(props: { path: string; entries: Entry[] }) {
             />
             <IconButton icon={collapseAllIcon} label="Collapse all" disabled={expanded().size === 0} onPress={() => expanded.set(new Set())} />
           </View>
-          <List each={rows()} keyExtractor={(r) => r.id} class="flex-1">
+          <List ref={(l) => (list = l)} each={rows()} keyExtractor={(r) => r.id} class="flex-1">
             {(r) => (
               <FileRow
                 row={r()}
@@ -372,6 +443,9 @@ export function Files(props: { path: string; entries: Entry[] }) {
                 previewed={previewed() === r().id}
                 compact={current() !== null}
                 onPress={() => press(r())}
+                onFocus={() => focused.set(r().id)}
+                onBlur={() => focused() === r().id && focused.set(null)}
+                onNode={(node) => onNode(r().id, node)}
               />
             )}
           </List>
@@ -394,7 +468,7 @@ export function Issues(props: { issues: Issue[] }) {
         <List each={props.issues} class="flex-1">
           {(i) => (
             <View class="flex-row gap-3 px-5 py-2 border-b border-border items-start">
-              <Text class={iconClasses[i().level]} style={{ width: 16 }}>{icons[i().level]}</Text>
+              <Text class={`w-4 ${iconClasses[i().level]}`}>{icons[i().level]}</Text>
               <Text class="text-foreground text-sm flex-1">{i().message}</Text>
             </View>
           )}
