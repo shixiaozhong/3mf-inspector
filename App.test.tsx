@@ -61,6 +61,21 @@ test("previews a file", async () => {
   expect(app.texts().some((t) => t.startsWith("<?xml"))).toBe(true);
 });
 
+test("expands and collapses every folder", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  expect(app.texts()).not.toContain("Cube_1.model");
+  await app.press("Expand all");
+  // Nested folders open too: 3D/Objects/Cube_1.model shows.
+  expect(app.texts()).toContain("Cube_1.model");
+  expect(app.texts()).toContain("project_settings.config");
+  await expect(app.press("Expand all")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+  await app.press("Collapse all");
+  expect(app.texts()).not.toContain("Cube_1.model");
+  expect(app.texts()).toContain("Metadata/");
+  await expect(app.press("Collapse all")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
+});
+
 test("a second press on a file closes its preview", async () => {
   const app = await openCube();
   await app.press("Files (7)");

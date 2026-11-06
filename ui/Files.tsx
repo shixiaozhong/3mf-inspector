@@ -1,4 +1,6 @@
-import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, View, type InputRef, type Signal } from "nsh";
+import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, token, View, type ImageAsset, type InputRef, type Signal } from "nsh";
+import collapseAllIcon from "./icons/collapse-all.svg";
+import expandAllIcon from "./icons/expand-all.svg";
 import { Button, Editor, Input, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
 import { Inspector, type FilePreview } from "3mf-inspector/native";
 import { Badge, formatBytes } from "./common";
@@ -239,6 +241,29 @@ function visibleRows(rows: Row[], expanded: Set<string>, out: Row[] = []): Row[]
   return out;
 }
 
+/** A small icon button: `label` is its tooltip and what screen readers say. */
+function IconButton(props: { icon: ImageAsset; label: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Button
+      disabled={props.disabled}
+      onPress={props.onPress}
+      tooltip={props.label}
+      accessibilityLabel={props.label}
+      class="rounded p-1 hover:bg-muted disabled:opacity-30"
+    >
+      <Image src={props.icon} style={{ width: 16, height: 16, tintColor: token("foreground") }} />
+    </Button>
+  );
+}
+
+/** Each kind of entry in its own color; "other" stays gray. */
+const kindColors: Partial<Record<Entry["kind"], string>> = {
+  model: "#2563eb",
+  image: "#16a34a",
+  gcode: "#d97706",
+  config: "#7c3aed",
+};
+
 /** A row of the tree: pressed, never selected as text (the window's texts are selectable). */
 function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compact: boolean; onPress: () => void }) {
   const row = () => props.row;
@@ -263,12 +288,14 @@ function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compa
       >
         {(e) => (
           <>
-            <View style={{ width: 64 }}>
-              <Badge label={e().kind} tone={e().kind === "model" ? "primary" : "muted"} />
-            </View>
+            {/* Where a folder has its chevron: names line up with their sibling folders'. */}
+            <View style={{ width: 14 }} />
             <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
               {row().label}
             </Text>
+            <View class="flex-row" style={{ width: 64, justifyContent: "flex-end" }}>
+              <Badge label={e().kind} color={kindColors[e().kind]} />
+            </View>
             <Text class="text-xs text-muted-foreground" style={{ width: 80, textAlign: "right" }}>{formatBytes(e().size)}</Text>
             <If when={!props.compact}>
               <Text class="text-xs text-muted-foreground" style={{ width: 90, textAlign: "right" }}>{formatBytes(e().compressedSize)} zip</Text>
@@ -287,7 +314,18 @@ export function Files(props: { path: string; entries: Entry[] }) {
   const expanded = signal(new Set<string>());
   const find: Find = { query: signal(""), caseSensitive: signal(false), regex: signal(false) };
   const byName = computed(() => new Map(props.entries.map((e) => [e.name, e])));
-  const rows = computed(() => visibleRows(buildTree(props.entries), expanded()));
+  const tree = computed(() => buildTree(props.entries));
+  const rows = computed(() => visibleRows(tree(), expanded()));
+  /** Every folder's id, nested ones too. */
+  const folderIds = computed(() => {
+    const ids: string[] = [];
+    const walk = (rows: Row[]) => {
+      for (const r of rows) if (r.folder) (ids.push(r.id), walk(r.folder.children));
+    };
+    walk(tree());
+    return ids;
+  });
+  const allExpanded = () => folderIds().every((id) => expanded().has(id));
   const current = computed(() => byName().get(previewed() ?? "") ?? null);
   const total = () => props.entries.reduce((n, e) => n + e.size, 0);
   const press = (row: Row) => {
@@ -302,10 +340,17 @@ export function Files(props: { path: string; entries: Entry[] }) {
     <ResizablePanelGroup class="flex-1" handleClass="bg-transparent">
       <ResizablePanel minSize={320} size={current() ? 480 : null}>
         <View class="flex-1">
-          <View class="flex-row px-5 py-2 border-b border-border">
-            <Text class="text-xs text-muted-foreground flex-1">
-              {props.entries.length} files · {formatBytes(total())} uncompressed · click a file to preview it
+          <View class="flex-row items-center gap-1 pl-5 pr-3 py-1.5 border-b border-border">
+            <Text class="text-xs text-muted-foreground flex-1" style={{ numberOfLines: 1 }}>
+              {props.entries.length} files · {formatBytes(total())} uncompressed{current() ? "" : " · click a file to preview it"}
             </Text>
+            <IconButton
+              icon={expandAllIcon}
+              label="Expand all"
+              disabled={folderIds().length === 0 || allExpanded()}
+              onPress={() => expanded.set(new Set(folderIds()))}
+            />
+            <IconButton icon={collapseAllIcon} label="Collapse all" disabled={expanded().size === 0} onPress={() => expanded.set(new Set())} />
           </View>
           <List each={rows()} keyExtractor={(r) => r.id} class="flex-1">
             {(r) => (

@@ -30,24 +30,14 @@ export function subtypeName(subtype: string): string {
   return subtypeNames[subtype] ?? subtype;
 }
 
-/** A small rounded label. */
-export function Badge(props: { label: string; tone?: Level | "muted" | "primary" }) {
-  const tone = () => props.tone ?? "muted";
+const toneColors = { error: "#dc2626", warning: "#d97706", primary: "#2563eb" } as const;
+
+/** A small rounded label: in a tone, or in `color` (a `#rrggbb` hex) when given. */
+export function Badge(props: { label: string; tone?: Level | "muted" | "primary"; color?: string }) {
+  const color = () => props.color ?? (props.tone && props.tone !== "muted" && props.tone !== "info" ? toneColors[props.tone] : undefined);
   return (
-    <View
-      class="rounded px-1.5 py-0.5"
-      style={{
-        backgroundColor:
-          tone() === "error" ? "#dc262620" : tone() === "warning" ? "#d9770620" : tone() === "primary" ? "#2563eb20" : "#8882",
-      }}
-    >
-      <Text
-        class="text-foreground text-xs"
-        style={{
-          color:
-            tone() === "error" ? "#dc2626" : tone() === "warning" ? "#d97706" : tone() === "primary" ? "#2563eb" : undefined,
-        }}
-      >
+    <View class="rounded px-1.5 py-0.5" style={{ backgroundColor: color() ? `${color()}20` : "#8882" }}>
+      <Text class="text-foreground text-xs" style={{ color: color() }}>
         {props.label}
       </Text>
     </View>
