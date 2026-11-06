@@ -1,6 +1,5 @@
 import { Image, resource, Text, View } from "nsh";
 import { Inspector } from "3mf-inspector/native";
-import type { Level } from "./types";
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -30,16 +29,31 @@ export function subtypeName(subtype: string): string {
   return subtypeNames[subtype] ?? subtype;
 }
 
-const toneColors = { error: "#dc2626", warning: "#d97706", primary: "#2563eb" } as const;
+/** The keyboard focus ring of a control; inset where its parent clips (list rows, tabs).
+ * An outline: `ring-*` draws nothing on macOS. */
+export const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+export const focusRingInset = "focus:outline-2 focus:-outline-offset-2 focus:outline-ring";
 
-/** A small rounded label: in a tone, or in `color` (a `#rrggbb` hex) when given. */
-export function Badge(props: { label: string; tone?: Level | "muted" | "primary"; color?: string }) {
-  const color = () => props.color ?? (props.tone && props.tone !== "muted" && props.tone !== "info" ? toneColors[props.tone] : undefined);
+/** A badge's colors by meaning, from the theme (`nsh.json`): a status, or a kind of archive entry. */
+const badgeTones = {
+  muted: { box: "bg-muted", text: "text-foreground" },
+  destructive: { box: "bg-destructive/15", text: "text-destructive" },
+  warning: { box: "bg-warning/15", text: "text-warning" },
+  info: { box: "bg-info/15", text: "text-info" },
+  model: { box: "bg-kind-model/15", text: "text-kind-model" },
+  image: { box: "bg-kind-image/15", text: "text-kind-image" },
+  gcode: { box: "bg-kind-gcode/15", text: "text-kind-gcode" },
+  config: { box: "bg-kind-config/15", text: "text-kind-config" },
+} as const;
+
+export type BadgeTone = keyof typeof badgeTones;
+
+/** A small rounded label, neutral unless its `tone` means something. */
+export function Badge(props: { label: string; tone?: BadgeTone }) {
+  const tone = () => badgeTones[props.tone ?? "muted"];
   return (
-    <View class="rounded px-1.5 py-0.5" style={{ backgroundColor: color() ? `${color()}20` : "#8882" }}>
-      <Text class="text-foreground text-xs" style={{ color: color() }}>
-        {props.label}
-      </Text>
+    <View class={`rounded px-1.5 py-0.5 ${tone().box}`}>
+      <Text class={`text-xs ${tone().text}`}>{props.label}</Text>
     </View>
   );
 }

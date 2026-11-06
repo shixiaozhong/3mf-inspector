@@ -3,7 +3,7 @@ import collapseAllIcon from "./icons/collapse-all.svg";
 import expandAllIcon from "./icons/expand-all.svg";
 import { Button, Editor, Input, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
 import { Inspector, type FilePreview } from "3mf-inspector/native";
-import { Badge, formatBytes } from "./common";
+import { Badge, type BadgeTone, focusRing, focusRingInset, formatBytes } from "./common";
 import type { Entry, Issue } from "./types";
 
 function ImagePreview(props: { path: string; entry: string }) {
@@ -20,15 +20,16 @@ function ImagePreview(props: { path: string; entry: string }) {
   );
 }
 
-// The last few previews, so switching back to a file shows it at once.
-const cache = new Map<string, Promise<FilePreview>>();
-function loadPreview(path: string, entry: string): Promise<FilePreview> {
-  const key = `${path}\n${entry}`;
-  let preview = cache.get(key);
-  if (preview) cache.delete(key);
-  else preview = Inspector.preview(path, entry);
-  cache.set(key, preview); // most recent last
-  preview.catch(() => cache.delete(key));
+// The last few previews, so switching back to a file shows it at once. Keyed
+// by the entry object, which each opening of a project makes anew: a project
+// changed on disk and opened again is read again.
+const cache = new Map<Entry, Promise<FilePreview>>();
+function loadPreview(path: string, entry: Entry): Promise<FilePreview> {
+  let preview = cache.get(entry);
+  if (preview) cache.delete(entry);
+  else preview = Inspector.preview(path, entry.name);
+  cache.set(entry, preview); // most recent last
+  preview.catch(() => cache.delete(entry));
   while (cache.size > 4) cache.delete(cache.keys().next().value!);
   return preview;
 }
@@ -46,7 +47,8 @@ function Toggle(props: { label: string; tooltip: string; on: Signal<boolean> }) 
       selected={props.on()}
       onPress={() => props.on.update((v) => !v)}
       tooltip={props.tooltip}
-      class="group rounded px-1.5 py-0.5 hover:bg-muted selected:bg-primary"
+      accessibilityLabel={props.tooltip}
+      class={`group rounded px-1.5 py-0.5 hover:bg-muted selected:bg-primary ${focusRing}`}
     >
       <Text class="text-xs font-mono text-muted-foreground group-selected:text-primary-foreground">{props.label}</Text>
     </Button>
@@ -81,18 +83,28 @@ function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext:
         onSubmit={() => props.onNext()}
       />
       <Text
-        class="text-xs text-muted-foreground"
-        style={{ minWidth: 76, textAlign: "right", color: props.result?.error ? "#dc2626" : undefined }}
+        class={`text-xs ${props.result?.error ? "text-destructive" : "text-muted-foreground"}`}
+        style={{ minWidth: 76, textAlign: "right" }}
         tooltip={props.result?.error ?? undefined}
       >
         {status()}
       </Text>
       <Toggle label="Aa" tooltip="Match case" on={props.find.caseSensitive} />
       <Toggle label=".*" tooltip="Regular expression" on={props.find.regex} />
-      <Button onPress={props.onPrevious} tooltip={`Previous match (${keymap.label("mod+shift+g")})`} class="rounded px-1.5 py-0.5 hover:bg-muted">
+      <Button
+        onPress={props.onPrevious}
+        tooltip={`Previous match (${keymap.label("mod+shift+g")})`}
+        accessibilityLabel="Previous match"
+        class={`rounded px-1.5 py-0.5 hover:bg-muted ${focusRing}`}
+      >
         <Text class="text-sm text-muted-foreground">↑</Text>
       </Button>
-      <Button onPress={props.onNext} tooltip={`Next match (${keymap.label("mod+g")}, Enter)`} class="rounded px-1.5 py-0.5 hover:bg-muted">
+      <Button
+        onPress={props.onNext}
+        tooltip={`Next match (${keymap.label("mod+g")}, Enter)`}
+        accessibilityLabel="Next match"
+        class={`rounded px-1.5 py-0.5 hover:bg-muted ${focusRing}`}
+      >
         <Text class="text-sm text-muted-foreground">↓</Text>
       </Button>
     </View>
@@ -119,7 +131,7 @@ function TextPreview(props: { path: string; entry: Entry; find: Find }) {
     editor?.run(command);
   };
   const preview = resource(
-    () => ({ path: props.path, entry: props.entry.name }),
+    () => ({ path: props.path, entry: props.entry }),
     (s) => {
       result.set(null);
       return loadPreview(s.path, s.entry);
@@ -144,11 +156,11 @@ function TextPreview(props: { path: string; entry: Entry; find: Find }) {
               <FindBar
                 find={props.find}
                 result={result()}
-                onNext={() => editor?.run("findNext")}
-                onPrevious={() => editor?.run("findPrevious")}
+                onNext={() => run("findNext")}
+                onPrevious={() => run("findPrevious")}
               />
               {/* One editor per preview: a new one searches its text from the start. */}
-              <Each of={[p()]} key={() => `${props.path}\n${props.entry.name}`}>
+              <Each of={[p()]} key={(q) => q}>
                 {(q) => (
                   <Editor
                     ref={(r) => (editor = r)}
@@ -183,7 +195,12 @@ function FilePreview(props: { path: string; entry: Entry; find: Find; onClose: (
           {props.entry.name}
         </Text>
         <Text class="text-xs text-muted-foreground">{formatBytes(props.entry.size)}</Text>
-        <Button onPress={props.onClose} tooltip="Close preview" class="rounded px-2 py-0.5 hover:bg-muted">
+        <Button
+          onPress={props.onClose}
+          tooltip="Close preview"
+          accessibilityLabel="Close preview"
+          class={`rounded px-2 py-0.5 hover:bg-muted ${focusRing}`}
+        >
           <Text class="text-sm text-muted-foreground">✕</Text>
         </Button>
       </View>
@@ -249,20 +266,15 @@ function IconButton(props: { icon: ImageAsset; label: string; disabled?: boolean
       onPress={props.onPress}
       tooltip={props.label}
       accessibilityLabel={props.label}
-      class="rounded p-1 hover:bg-muted disabled:opacity-30"
+      class={`rounded p-1 hover:bg-muted disabled:opacity-30 ${focusRing}`}
     >
       <Image src={props.icon} style={{ width: 16, height: 16, tintColor: token("foreground") }} />
     </Button>
   );
 }
 
-/** Each kind of entry in its own color; "other" stays gray. */
-const kindColors: Partial<Record<Entry["kind"], string>> = {
-  model: "#2563eb",
-  image: "#16a34a",
-  gcode: "#d97706",
-  config: "#7c3aed",
-};
+/** A kind of entry in its own color; "other" stays neutral. */
+const kindTone = (kind: Entry["kind"]): BadgeTone => (kind === "other" ? "muted" : kind);
 
 /** A row of the tree: pressed, never selected as text (the window's texts are selectable). */
 function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compact: boolean; onPress: () => void }) {
@@ -271,7 +283,7 @@ function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compa
     <Button
       selected={props.previewed}
       onPress={props.onPress}
-      class="flex-row items-center gap-2 pr-5 py-1.5 border-b border-border hover:bg-muted selected:bg-accent select-none"
+      class={`flex-row items-center gap-2 pr-5 py-1.5 border-b border-border hover:bg-muted selected:bg-accent select-none ${focusRingInset}`}
       style={{ paddingLeft: 12 + row().depth * 18 }}
     >
       <If
@@ -294,7 +306,7 @@ function FileRow(props: { row: Row; expanded: boolean; previewed: boolean; compa
               {row().label}
             </Text>
             <View class="flex-row" style={{ width: 64, justifyContent: "flex-end" }}>
-              <Badge label={e().kind} color={kindColors[e().kind]} />
+              <Badge label={e().kind} tone={kindTone(e().kind)} />
             </View>
             <Text class="text-xs text-muted-foreground" style={{ width: 80, textAlign: "right" }}>{formatBytes(e().size)}</Text>
             <If when={!props.compact}>
@@ -373,7 +385,7 @@ export function Files(props: { path: string; entries: Entry[] }) {
 }
 
 const icons = { error: "✖", warning: "⚠", info: "ℹ" } as const;
-const colors = { error: "#dc2626", warning: "#d97706", info: "#2563eb" } as const;
+const iconClasses = { error: "text-destructive", warning: "text-warning", info: "text-info" } as const;
 
 export function Issues(props: { issues: Issue[] }) {
   return (
@@ -382,7 +394,7 @@ export function Issues(props: { issues: Issue[] }) {
         <List each={props.issues} class="flex-1">
           {(i) => (
             <View class="flex-row gap-3 px-5 py-2 border-b border-border items-start">
-              <Text class="text-foreground" style={{ color: colors[i().level], width: 16 }}>{icons[i().level]}</Text>
+              <Text class={iconClasses[i().level]} style={{ width: 16 }}>{icons[i().level]}</Text>
               <Text class="text-foreground text-sm flex-1">{i().message}</Text>
             </View>
           )}

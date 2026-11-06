@@ -507,14 +507,14 @@ fn json_folds(text: &str) -> Vec<(u32, u32)> {
     while i < bytes.len() {
         match bytes[i] {
             b'"' => {
-                // Past the string: its closing quote is the first not escaped.
+                // Past the string: its closing quote is the first not
+                // escaped; a string the text cuts off ends with the text.
                 let mut j = i + 1;
-                while let Some(q) = memchr::memchr2(b'"', b'\\', &bytes[j..]) {
-                    j += q;
-                    if bytes[j] == b'\\' {
-                        j += 2;
-                    } else {
-                        break;
+                loop {
+                    match memchr::memchr2(b'"', b'\\', &bytes[j.min(bytes.len())..]) {
+                        Some(q) if bytes[j + q] == b'\\' => j += q + 2,
+                        Some(q) => break j += q,
+                        None => break j = bytes.len(),
                     }
                 }
                 i = j;
@@ -1182,5 +1182,13 @@ mod tests {
     fn folds_json_to_just_above_the_closing_bracket() {
         let json = ["{", r#"  "a": ["#, r#"    "x]{\"","#, r#"    "y""#, "  ],", r#"  "b": "1""#, "}"].join("\n");
         assert_eq!(json_folds(&json), vec![(0, 5), (1, 3)]);
+    }
+
+    #[test]
+    fn folds_json_cut_inside_a_string() {
+        // A backslash, or an opening quote, as the text's last character.
+        assert_eq!(json_folds("{\n\"a\\"), vec![(0, 1)]);
+        assert_eq!(json_folds("{\n\"a"), vec![(0, 1)]);
+        assert_eq!(json_folds("[\n\"x\"\n]\n\""), vec![(0, 1)]);
     }
 }

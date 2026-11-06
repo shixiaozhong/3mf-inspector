@@ -1,6 +1,6 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Collapsible } from "nsh/base";
-import { Badge, formatCount, subtypeName } from "./common";
+import { Badge, focusRingInset, formatCount, subtypeName } from "./common";
 import type { Kv, Obj, Part } from "./types";
 
 function KvList(props: { items: Kv[] }) {
@@ -23,7 +23,7 @@ function PartRow(props: { part: Part }) {
   return (
     <View class="gap-1 py-2 border-t border-border">
       <View class="flex-row items-center gap-2">
-        <Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "primary"} />
+        <Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "info"} />
         <Text class="text-foreground text-sm flex-1">{p().name || `Part ${p().id}`}</Text>
         <Text class="text-xs text-muted-foreground">{formatCount(p().faceCount)} faces</Text>
       </View>
@@ -67,12 +67,12 @@ function ObjectCard(props: { object: Obj }) {
           role="button"
           accessibilityState={{ expanded: open() }}
           onPress={() => open.update((v) => !v)}
-          class="flex-row items-center gap-3 px-4 py-3"
+          class={`flex-row items-center gap-3 px-4 py-3 rounded-lg ${focusRingInset}`}
         >
           <Text class="text-muted-foreground" style={{ width: 12 }}>{open() ? "▾" : "▸"}</Text>
           <Text class="text-foreground font-medium flex-1" style={{ numberOfLines: 1 }}>{o().name}</Text>
           <If when={changed() > 0}>
-            <Badge label={`${changed()} overrides`} tone="primary" />
+            <Badge label={`${changed()} overrides`} tone="info" />
           </If>
           <If when={o().extruder}>
             <Badge label={`Filament ${o().extruder}`} />

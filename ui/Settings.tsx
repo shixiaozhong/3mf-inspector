@@ -1,6 +1,6 @@
 import { computed, List, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
-import { Badge } from "./common";
+import { Badge, focusRing } from "./common";
 import type { Setting } from "./types";
 
 export function Settings(props: { settings: Setting[] }) {
@@ -29,9 +29,9 @@ export function Settings(props: { settings: Setting[] }) {
         <Button
           selected={onlyChanged()}
           onPress={() => onlyChanged.update((v) => !v)}
-          class="rounded-md border border-border px-3 py-1.5 selected:bg-primary"
+          class={`group rounded-md border border-border px-3 py-1.5 selected:bg-primary ${focusRing}`}
         >
-          <Text class="text-sm group-selected:text-primary-foreground">Changed from system ({changedCount()})</Text>
+          <Text class="text-sm text-foreground group-selected:text-primary-foreground">Changed from system ({changedCount()})</Text>
         </Button>
         <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
       </View>
@@ -47,7 +47,7 @@ export function Settings(props: { settings: Setting[] }) {
               <Text class="text-foreground text-sm font-mono" style={{ width: 300 }}>{s().key}</Text>
               <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 4 }}>{s().value}</Text>
               <View class="flex-row gap-1" style={{ width: 160, justifyContent: "flex-end" }}>
-                <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="primary" />}</Each>
+                <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
               </View>
             </View>
           )}

@@ -115,6 +115,40 @@ test("finds in a preview", async () => {
   await app.waitFor("text:Invalid regex");
 });
 
+test("Enter right after typing goes to the first match", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  await app.press("Metadata/");
+  await app.press("project_settings.config");
+  await app.waitFor("id:find");
+  await app.type("id:find", "1.75");
+  // Before the pause that starts a search while typing.
+  await app.submit("id:find");
+  await app.waitFor("text:1 / 4");
+});
+
+test("the preview's icon buttons have names", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  await app.press("Metadata/");
+  await app.press("project_settings.config");
+  await app.type("id:find", "1.75");
+  await app.press("label:Next match");
+  await app.waitFor("text:1 / 4");
+  await app.press("label:Previous match");
+  await app.waitFor("text:4 / 4");
+  await app.press("label:Match case");
+  await app.press("label:Regular expression");
+  await app.press("label:Close preview");
+  await app.waitUntil(() => !app.texts().includes("✕"));
+});
+
+test("the issue summary opens the Issues tab", async () => {
+  const app = await openCube();
+  await app.press("text:⚠ 0 errors, 3 warnings");
+  await app.waitFor("text:Plate 1 names thumbnail Metadata/plate_1.png, which is not in the archive");
+});
+
 test("reports a file that is not a 3MF", async () => {
   const app = await open("./App.tsx", desktop);
   await app.dropFiles("3MF Inspector", [local("./Cargo.toml")]);

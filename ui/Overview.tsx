@@ -1,5 +1,6 @@
 import { Scroll, Text, View } from "nsh";
-import { Badge, Field, formatBytes, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
+import { Button } from "nsh/base";
+import { Badge, Field, focusRing, formatBytes, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
 import type { Plate, Report } from "./types";
 
 function PlateCard(props: { path: string; plate: Plate }) {
@@ -35,7 +36,7 @@ function PlateCard(props: { path: string; plate: Plate }) {
                 <Badge label="Supports" />
               </If>
               <If when={s().outside}>
-                <Badge label="Outside bed" tone="error" />
+                <Badge label="Outside bed" tone="destructive" />
               </If>
               <If when={s().warnings.length > 0}>
                 <Badge label={`${s().warnings.length} warnings`} tone="warning" />
@@ -59,17 +60,15 @@ export function Overview(props: { report: Report; onShowIssues: () => void }) {
   return (
     <Scroll class="flex-1" contentClass="p-5 gap-6">
       <If when={counts().error + counts().warning > 0}>
-        <View
-          role="button"
+        <Button
           onPress={props.onShowIssues}
-          class="rounded-lg border p-3 flex-row items-center gap-2"
-          style={{ borderColor: counts().error ? "#dc2626" : "#d97706" }}
+          class={`rounded-lg border p-3 flex-row items-center gap-2 ${counts().error ? "border-destructive" : "border-warning"} ${focusRing}`}
         >
-          <Text class="text-foreground" style={{ color: counts().error ? "#dc2626" : "#d97706" }}>
+          <Text class={counts().error ? "text-destructive" : "text-warning"}>
             {counts().error ? "✖" : "⚠"} {counts().error} errors, {counts().warning} warnings
           </Text>
           <Text class="text-sm text-muted-foreground">— view the Issues tab</Text>
-        </View>
+        </Button>
       </If>
 
       <View class="gap-3">

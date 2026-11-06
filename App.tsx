@@ -1,7 +1,7 @@
 import { mount, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
-import { formatBytes } from "./ui/common";
+import { focusRing, focusRingInset, formatBytes } from "./ui/common";
 import { Files, Issues } from "./ui/Files";
 import { Objects } from "./ui/Objects";
 import { Overview } from "./ui/Overview";
@@ -14,7 +14,7 @@ function OpenButton(props: { onPress: () => void; primary?: boolean }) {
   return (
     <Button
       onPress={props.onPress}
-      class={props.primary ? "rounded-md bg-primary px-4 py-2 active:opacity-80" : "rounded-md border border-border px-3 py-1.5 hover:bg-muted"}
+      class={`${props.primary ? "rounded-md bg-primary px-4 py-2 active:opacity-80" : "rounded-md border border-border px-3 py-1.5 hover:bg-muted"} ${focusRing}`}
     >
       <Text class={props.primary ? "text-primary-foreground font-medium" : "text-sm text-foreground"}>Open 3MF…</Text>
     </Button>
@@ -82,14 +82,14 @@ function App() {
         else={
           <View class="flex-1 items-center justify-center p-8">
             <View
-              class="items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12"
-              style={{ borderColor: dragging() ? "#2563eb" : "#8886", minWidth: 420 }}
+              class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
+              style={{ minWidth: 420 }}
             >
               <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
               <Text class="text-muted-foreground">Drop a .3mf project here, or</Text>
               <OpenButton primary onPress={pick} />
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
-              <If when={error()}>{(msg) => <Text class="text-foreground text-sm" style={{ color: "#dc2626" }}>{msg()}</Text>}</If>
+              <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
             </View>
           </View>
         }
@@ -107,10 +107,10 @@ function App() {
               <OpenButton onPress={pick} />
             </View>
             <If when={error()}>
-              {(msg) => <Text class="text-foreground px-5 pb-2 text-sm" style={{ color: "#dc2626" }}>{msg()}</Text>}
+              {(msg) => <Text class="text-destructive px-5 pb-2 text-sm">{msg()}</Text>}
             </If>
             <If when={dragging()}>
-              <Text class="text-foreground px-5 pb-2 text-sm" style={{ color: "#2563eb" }}>Drop to open</Text>
+              <Text class="text-info px-5 pb-2 text-sm">Drop to open</Text>
             </If>
             <Tabs class="flex-row gap-1 px-4 border-b border-border">
               <Each of={tabs()} key={(t) => t[0]}>
@@ -118,7 +118,7 @@ function App() {
                   <Tab
                     selected={tab() === t()[0]}
                     onPress={() => tab.set(t()[0])}
-                    class="group px-3 py-2 border-b-2 border-transparent selected:border-primary"
+                    class={`group px-3 py-2 border-b-2 border-transparent selected:border-primary ${focusRingInset}`}
                   >
                     <Text class="text-sm text-muted-foreground group-selected:text-foreground">{t()[1]}</Text>
                   </Tab>
