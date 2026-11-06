@@ -1,0 +1,107 @@
+// `nsh test` runs this headless after `cargo test`: drop fixtures on the app
+// and check what it shows.
+import { expect, open, test } from "nsh/test";
+
+// A desktop window: files are dropped on desktops only.
+const desktop = { platform: "macos", width: 1100, height: 800 } as const;
+// A `file:` URL, as a file manager drops it (tests run from `asset:` URLs).
+const local = (relative: string) => `file://${new URL(relative, import.meta.url).pathname}`;
+const fixture = (name: string) => local(`./fixtures/${name}`);
+
+async function openCube() {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
+  await app.waitFor("text:cube_lines.3mf");
+  return app;
+}
+
+test("starts empty", async () => {
+  const app = await open("./App.tsx", desktop);
+  expect(app.texts()).toContain("3MF Inspector");
+  expect(app.texts()).toContain("Open 3MF…");
+});
+
+test("opens a dropped project", async () => {
+  const app = await openCube();
+  expect(app.texts()).toContain("Plate 1");
+  expect(app.texts()).toContain("FILAMENTS (4)");
+  await app.press("Objects (1)");
+  expect(app.texts()).toContain("Cube");
+});
+
+test("searches settings", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  await app.type("id:search", "layer_height");
+  expect(app.texts()).toContain("layer_height");
+  expect(app.texts()).not.toContain("filament_colour");
+});
+
+test("lists issues", async () => {
+  const app = await openCube();
+  await app.press("Issues (3)");
+  expect(app.texts()).toContain("Plate 1 names thumbnail Metadata/plate_1.png, which is not in the archive");
+});
+
+test("previews a file", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  // Folders start collapsed.
+  expect(app.texts()).toContain("Metadata/");
+  expect(app.texts()).not.toContain("project_settings.config");
+  await app.press("Metadata/");
+  await app.press("project_settings.config");
+  await app.waitFor('text:  "layer_height": "0.2",');
+  await app.press("✕");
+  expect(app.texts()).not.toContain('  "layer_height": "0.2",');
+  await app.press("3D/");
+  await app.press("Objects/");
+  await app.press("Cube_1.model");
+  await app.waitFor("id:preview");
+  expect(app.texts().some((t) => t.startsWith("<?xml"))).toBe(true);
+});
+
+test("a second press on a file closes its preview", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  await app.press("Metadata/");
+  await app.press("project_settings.config");
+  await app.waitFor("id:preview");
+  await app.press("project_settings.config");
+  await app.waitUntil(() => !app.texts().includes("✕"));
+  await app.press("project_settings.config");
+  await app.waitFor("id:preview");
+  // A folder's press leaves the preview open.
+  await app.press("_rels/");
+  expect(app.texts()).toContain("✕");
+});
+
+test("finds in a preview", async () => {
+  const app = await openCube();
+  await app.press("Files (7)");
+  await app.press("Metadata/");
+  await app.press("project_settings.config");
+  await app.waitFor("id:find");
+  await app.type("id:find", "1.75");
+  await app.waitFor("text:4 found");
+  await app.press("↓");
+  await app.waitFor("text:1 / 4");
+  await app.press("↓");
+  await app.waitFor("text:2 / 4");
+  await app.press("↑");
+  await app.waitFor("text:1 / 4");
+  // Kept when another file opens.
+  await app.press("model_settings.config");
+  await app.waitFor("text:No results");
+  expect(app.value("id:find")).toBe("1.75");
+  await app.press("project_settings.config");
+  await app.type("id:find", "(");
+  await app.press(".*");
+  await app.waitFor("text:Invalid regex");
+});
+
+test("reports a file that is not a 3MF", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [local("./Cargo.toml")]);
+  await app.waitFor("text:not a 3MF (zip) archive: invalid Zip archive: Could not find EOCD");
+});

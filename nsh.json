@@ -1,0 +1,7 @@
+{
+  "name": "3MF Inspector",
+  "id": "com.example.3mfinspector",
+  "version": "1.0.0",
+  "build": 1,
+  "rust": "."
+}

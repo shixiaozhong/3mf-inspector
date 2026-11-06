@@ -1,0 +1,118 @@
+// The report `Inspector.open` returns as JSON (src/parser.rs, camelCase).
+
+export interface Kv {
+  key: string;
+  value: string;
+}
+
+export interface Filament {
+  index: number;
+  preset: string;
+  kind: string;
+  color: string;
+}
+
+export interface Summary {
+  application: string;
+  formatVersion: string;
+  title: string;
+  designer: string;
+  printer: string;
+  printerModel: string;
+  process: string;
+  nozzle: string;
+  layerHeight: string;
+  filaments: Filament[];
+  plateCount: number;
+  objectCount: number;
+  triangleCount: number;
+  sliced: boolean;
+  hasProjectSettings: boolean;
+}
+
+export interface SliceFilament {
+  id: string;
+  kind: string;
+  color: string;
+  usedM: string;
+  usedG: string;
+}
+
+export interface SliceInfo {
+  prediction: number | null;
+  weight: number | null;
+  supportUsed: boolean;
+  outside: boolean;
+  filaments: SliceFilament[];
+  warnings: string[];
+}
+
+export interface Instance {
+  objectId: number;
+  instanceId: number;
+  objectName: string;
+}
+
+export interface Plate {
+  index: number;
+  name: string;
+  locked: boolean;
+  thumbnail: string | null;
+  filamentMaps: string;
+  instances: Instance[];
+  slice: SliceInfo | null;
+}
+
+export interface Part {
+  id: number;
+  name: string;
+  subtype: string;
+  faceCount: number;
+  matrix: string;
+  overrides: Kv[];
+  repairs: Kv[];
+}
+
+export interface Obj {
+  id: number;
+  name: string;
+  extruder: string;
+  faceCount: number;
+  plates: number[];
+  instanceCount: number;
+  overrides: Kv[];
+  parts: Part[];
+}
+
+export interface Setting {
+  key: string;
+  value: string;
+  changedIn: string[];
+}
+
+export interface Entry {
+  name: string;
+  size: number;
+  compressedSize: number;
+  kind: "model" | "image" | "gcode" | "config" | "other";
+}
+
+export type Level = "error" | "warning" | "info";
+
+export interface Issue {
+  level: Level;
+  message: string;
+}
+
+export interface Report {
+  path: string;
+  fileName: string;
+  fileSize: number;
+  summary: Summary;
+  metadata: Kv[];
+  plates: Plate[];
+  objects: Obj[];
+  settings: Setting[];
+  entries: Entry[];
+  issues: Issue[];
+}

@@ -1,0 +1,33 @@
+# Debug builds (`nsh run`, `nsh test`) still decompress and parse at release
+# speed: without these, reading a 36 MB model takes ~10x longer. Only these
+# crates are optimized, so the app's own code still rebuilds quickly.
+[profile.dev.package.zip]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.adler2]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.quick-xml]
+opt-level = 3
+[profile.dev.package.roxmltree]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
+[profile.dev.package.base64]
+opt-level = 3
+# The app's own parser too (a small crate: rebuilds stay quick).
+[profile.dev.package.nsh-app-3mf-inspector]
+opt-level = 2
+# The preview's editor: loading a 46 MB model into its rope and line index.
+[profile.dev.package.ropey]
+opt-level = 3
+[profile.dev.package.nsh-base]
+opt-level = 3
