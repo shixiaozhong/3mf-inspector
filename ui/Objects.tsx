@@ -68,7 +68,7 @@ function ObjectCard(props: { object: Obj }) {
           role="button"
           accessibilityState={{ expanded: open() }}
           onPress={() => open.update((v) => !v)}
-          class={`flex-row items-center gap-3 px-4 py-3 rounded-lg ${focusRingInset}`}
+          class={`flex-row items-center gap-3 px-4 py-3 rounded-lg select-none ${focusRingInset}`}
         >
           <Text class="w-3 text-muted-foreground">{open() ? "▾" : "▸"}</Text>
           <Text class="text-foreground font-medium flex-1" style={{ numberOfLines: 1 }}>{o().name}</Text>

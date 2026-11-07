@@ -4,6 +4,9 @@
 import { Image, Text, token, View, type ImageAsset, type InputRef } from "nsh";
 import { Button, Input, Tab } from "nsh/base";
 
+/* Controls are `select-none`: the window's texts are selectable, and a click on a
+ * control's label must press it, not start a text selection. */
+
 /** The keyboard focus outline of a control; inset where its parent clips (list rows, tabs).
  * An outline: `ring-*` draws nothing on macOS. */
 export const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
@@ -40,7 +43,7 @@ export function ActionButton(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       tooltip={props.tooltip}
-      class={`rounded-md items-center justify-center disabled:opacity-40 ${variant().box} ${size().box} ${focusRing}`}
+      class={`rounded-md items-center justify-center select-none disabled:opacity-40 ${variant().box} ${size().box} ${focusRing}`}
     >
       <Text class={`${variant().text} ${size().text}`}>{props.label}</Text>
     </Button>
@@ -80,7 +83,7 @@ export function ToggleButton(props: {
       onPress={props.onPress}
       tooltip={props.description}
       accessibilityLabel={props.description}
-      class={`group rounded-md selected:bg-primary ${md() ? "border border-border px-3 py-1.5" : "px-1.5 py-0.5 hover:bg-muted"} ${focusRing}`}
+      class={`group rounded-md select-none selected:bg-primary ${md() ? "border border-border px-3 py-1.5" : "px-1.5 py-0.5 hover:bg-muted"} ${focusRing}`}
     >
       <Text class={`group-selected:text-primary-foreground ${md() ? "text-sm text-foreground" : "text-xs font-mono text-muted-foreground"}`}>
         {props.label}
@@ -119,7 +122,7 @@ export function PageTab(props: { label: string; selected: boolean; onPress: () =
     <Tab
       selected={props.selected}
       onPress={props.onPress}
-      class={`group px-3 py-2 border-b-2 border-transparent selected:border-primary ${focusRingInset}`}
+      class={`group px-3 py-2 select-none border-b-2 border-transparent selected:border-primary ${focusRingInset}`}
     >
       <Text class="text-sm text-muted-foreground group-selected:text-foreground">{props.label}</Text>
     </Tab>

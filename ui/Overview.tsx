@@ -63,7 +63,7 @@ export function Overview(props: { report: Report; onShowIssues: () => void }) {
       <If when={counts().error + counts().warning > 0}>
         <Button
           onPress={props.onShowIssues}
-          class={`rounded-lg border p-3 flex-row items-center gap-2 ${counts().error ? "border-destructive" : "border-warning"} ${focusRing}`}
+          class={`rounded-lg border p-3 flex-row items-center gap-2 select-none ${counts().error ? "border-destructive" : "border-warning"} ${focusRing}`}
         >
           <Text class={counts().error ? "text-destructive" : "text-warning"}>
             {counts().error ? "✖" : "⚠"} {counts().error} errors, {counts().warning} warnings
