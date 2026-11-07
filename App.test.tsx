@@ -3,7 +3,8 @@
 import { expect, open, test } from "nsh/test";
 import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
-import type { Entry } from "./ui/types";
+import { groupByPlate } from "./ui/Objects";
+import type { Entry, Obj, Plate } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
 const desktop = { platform: "macos", width: 1100, height: 800 } as const;
@@ -170,6 +171,28 @@ test("changed-only shows just the changed settings, the full list hidden behind 
   await app.press("Changed from system (4)");
   expect(app.texts()).toContain("22 shown");
   expect(app.texts()).toContain("filament_colour");
+});
+
+test("objects go by plate, then those on none", () => {
+  const obj = (id: number): Obj => ({ id, name: `o${id}`, extruder: "1", faceCount: 0, plates: [], instanceCount: 1, overrides: [], parts: [] });
+  const plate = (index: number, ids: number[]): Plate => ({
+    index, name: "", locked: false, thumbnail: null, filamentMaps: "", slice: null,
+    instances: ids.map((objectId, i) => ({ objectId, instanceId: i, objectName: "" })),
+  });
+  const groups = groupByPlate([obj(1), obj(2), obj(3), obj(4)], [plate(2, [3, 3, 9]), plate(1, [1, 3])]);
+  const shape = groups.map((g) => [g.plate?.index ?? null, g.objects.map((o) => `${o.object.name}×${o.instances}`)]);
+  // Plates in order; twice on a plate counts; an unknown id is skipped; 2 and 4 are on none.
+  expect(shape).toEqual([[1, ["o1×1", "o3×1"]], [2, ["o3×2"]], [null, ["o2×1", "o4×1"]]]);
+  expect(groupByPlate([obj(1)], [plate(1, [1])]).length).toBe(1);
+});
+
+test("the Objects tab lists each plate's objects under column headers", async () => {
+  const app = await openCube();
+  await app.press("Objects (1)");
+  for (const text of ["Object", "Filament", "Parts", "Faces", "Plate 1", "1 object", "Cube"]) {
+    expect(app.texts()).toContain(text);
+  }
+  expect(app.texts()).not.toContain("Not on a plate");
 });
 
 test("lists issues", async () => {

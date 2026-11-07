@@ -1,8 +1,64 @@
 import { Scroll, signal, Text, View } from "nsh";
 import { Collapsible } from "nsh/base";
-import { formatCount, subtypeName } from "./common";
+import { formatCount, subtypeName, Swatch } from "./common";
 import { Badge, focusRingInset } from "./controls";
-import type { Kv, Obj, Part } from "./types";
+import type { Filament, Kv, Obj, Part, Plate } from "./types";
+
+// The columns' widths, shared by the header and the rows so they line up.
+const filamentColumn = "w-44";
+const partsColumn = "w-16";
+const facesColumn = "w-28";
+
+/** `n` and the word for one or more of it: "1 part", "2 parts". */
+const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+
+/** One group of the page: a plate and the objects on it, or the objects on none. */
+export interface PlateGroup {
+  plate: Plate | null;
+  /** The objects, in the order the plate lists them, each with how many times it is there. */
+  objects: { object: Obj; instances: number }[];
+}
+
+/** The objects by plate, the plates in order, then those on no plate (when there are any). */
+export function groupByPlate(objects: Obj[], plates: Plate[]): PlateGroup[] {
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const placed = new Set<number>();
+  const groups: PlateGroup[] = [...plates]
+    .sort((a, b) => a.index - b.index)
+    .map((plate) => {
+      const counts = new Map<number, number>();
+      for (const i of plate.instances) counts.set(i.objectId, (counts.get(i.objectId) ?? 0) + 1);
+      const list: PlateGroup["objects"] = [];
+      for (const [id, instances] of counts) {
+        const object = byId.get(id);
+        if (!object) continue; // the Issues tab reports a plate pointing to no object
+        placed.add(id);
+        list.push({ object, instances });
+      }
+      return { plate, objects: list };
+    });
+  const unplaced = objects.filter((o) => !placed.has(o.id));
+  if (unplaced.length > 0) groups.push({ plate: null, objects: unplaced.map((object) => ({ object, instances: 1 })) });
+  return groups;
+}
+
+/** What an object has beyond one plain part: what its row says and why it expands. */
+function extras(o: Obj): string[] {
+  const out: string[] = [];
+  const overrides = o.overrides.length + o.parts.reduce((n, p) => n + p.overrides.length, 0);
+  if (overrides > 0) out.push(count(overrides, "override"));
+  for (const subtype of new Set(o.parts.map((p) => p.subtype).filter((t) => t !== "normal_part"))) {
+    out.push(subtypeName(subtype));
+  }
+  if (o.parts.some((p) => p.repairs.length > 0)) out.push("Repaired");
+  return out;
+}
+
+const expandable = (o: Obj) => o.parts.length > 1 || extras(o).length > 0;
+
+/** An object's faces: its parts' together when it lists them, so the row adds up to what it
+ * shows expanded (the slicer's own count leaves negative parts and modifiers out). */
+const faces = (o: Obj) => (o.parts.length > 0 ? o.parts.reduce((n, p) => n + p.faceCount, 0) : o.faceCount);
 
 function KvList(props: { items: Kv[] }) {
   return (
@@ -26,7 +82,7 @@ function PartRow(props: { part: Part }) {
       <View class="flex-row items-center gap-2">
         <Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "info"} />
         <Text class="text-foreground text-sm flex-1">{p().name || `Part ${p().id}`}</Text>
-        <Text class="text-xs text-muted-foreground">{formatCount(p().faceCount)} faces</Text>
+        <Text class="text-xs text-muted-foreground tabular-nums">{count(p().faceCount, "face")}</Text>
       </View>
       <If when={p().repairs.length > 0}>
         <View class="flex-row gap-1 flex-wrap">
@@ -40,60 +96,117 @@ function PartRow(props: { part: Part }) {
   );
 }
 
-function ObjectCard(props: { object: Obj }) {
-  const o = () => props.object;
-  const open = signal(false);
-  const changed = () => o().overrides.length + o().parts.reduce((n, p) => n + p.overrides.length, 0);
+/** The filament an object prints with: its color, number and material, from the project's list. */
+function FilamentCell(props: { extruder: string; filaments: Filament[] }) {
+  const filament = () => props.filaments.find((f) => String(f.index) === props.extruder);
   return (
-    <View class="rounded-lg border border-border bg-card">
-      <Collapsible
-        open={open()}
-        reveal
-        content={
-          <View class="px-4 pb-3 gap-2">
-            <If when={o().overrides.length > 0}>
-              <View class="gap-1">
-                <Text class="text-xs font-semibold text-muted-foreground">Object settings</Text>
-                <KvList items={o().overrides} />
-              </View>
-            </If>
-            <Each of={o().parts}>{(p) => <PartRow part={p()} />}</Each>
-            <If when={o().parts.length === 0 && o().overrides.length === 0}>
-              <Text class="text-sm text-muted-foreground">No parts or settings recorded for this object.</Text>
-            </If>
-          </View>
-        }
-      >
-        <View
-          role="button"
-          accessibilityState={{ expanded: open() }}
-          onPress={() => open.update((v) => !v)}
-          class={`flex-row items-center gap-3 px-4 py-3 rounded-lg select-none ${focusRingInset}`}
-        >
-          <Text class="w-3 text-muted-foreground">{open() ? "▾" : "▸"}</Text>
-          <Text class="text-foreground font-medium flex-1" style={{ numberOfLines: 1 }}>{o().name}</Text>
-          <If when={changed() > 0}>
-            <Badge label={`${changed()} overrides`} tone="info" />
-          </If>
-          <If when={o().extruder}>
-            <Badge label={`Filament ${o().extruder}`} />
-          </If>
-          <Text class="text-xs text-muted-foreground">
-            {o().parts.length} parts · {formatCount(o().faceCount)} faces
-            {o().plates.length ? ` · plate ${o().plates.join(", ")}` : " · not on a plate"}
-          </Text>
-        </View>
-      </Collapsible>
+    <View class={`${filamentColumn} flex-row items-center gap-2`}>
+      <If when={props.extruder} else={<Text class="text-sm text-muted-foreground">—</Text>}>
+        <If when={filament()}>{(f) => <Swatch color={f().color} />}</If>
+        <Text class="text-sm text-foreground tabular-nums">{props.extruder}</Text>
+        <If when={filament()?.kind}>{(kind) => <Text class="text-sm text-muted-foreground">{kind()}</Text>}</If>
+      </If>
     </View>
   );
 }
 
-export function Objects(props: { objects: Obj[] }) {
+/** An object's line in its plate: name, filament, parts and faces; what it has beyond one
+ * plain part (overrides, special parts, repairs) shows on it, and expands it. */
+function ObjectRow(props: { object: Obj; instances: number; filaments: Filament[] }) {
+  const o = () => props.object;
+  const open = signal(false);
+  const line = (
+    <>
+      <Text class="w-3 text-muted-foreground">{expandable(o()) ? (open() ? "▾" : "▸") : ""}</Text>
+      <View class="flex-1 flex-row items-center gap-2">
+        <Text class="shrink text-foreground" style={{ numberOfLines: 1 }}>
+          {o().name}
+        </Text>
+        <If when={props.instances > 1}>
+          <Text class="text-sm text-muted-foreground tabular-nums">×{props.instances}</Text>
+        </If>
+        <Each of={extras(o())}>{(e) => <Badge label={e()} tone="info" />}</Each>
+      </View>
+      <FilamentCell extruder={o().extruder} filaments={props.filaments} />
+      <Text class={`${partsColumn} text-end text-sm text-foreground tabular-nums`}>{formatCount(o().parts.length)}</Text>
+      <Text class={`${facesColumn} text-end text-sm text-foreground tabular-nums`}>{formatCount(faces(o()))}</Text>
+    </>
+  );
+  const row = "flex-row items-center gap-3 px-5 py-2";
   return (
-    <Scroll class="flex-1" contentClass="p-5 gap-2">
-      <If when={props.objects.length > 0} else={<Text class="text-muted-foreground">No objects.</Text>}>
-        <Each of={props.objects}>{(o) => <ObjectCard object={o()} />}</Each>
+    <View class="border-b border-border">
+      <If when={expandable(o())} else={<View class={row}>{line}</View>}>
+        <Collapsible
+          open={open()}
+          reveal
+          content={
+            <View class="ps-11 pe-5 pb-3 gap-2">
+              <If when={o().overrides.length > 0}>
+                <View class="gap-1">
+                  <Text class="text-xs font-semibold text-muted-foreground">Object settings</Text>
+                  <KvList items={o().overrides} />
+                </View>
+              </If>
+              <Each of={o().parts}>{(p) => <PartRow part={p()} />}</Each>
+            </View>
+          }
+        >
+          <View
+            role="button"
+            accessibilityState={{ expanded: open() }}
+            onPress={() => open.update((v) => !v)}
+            class={`${row} hover:bg-muted select-none ${focusRingInset}`}
+          >
+            {line}
+          </View>
+        </Collapsible>
       </If>
-    </Scroll>
+    </View>
+  );
+}
+
+function plateTitle(plate: Plate | null): string {
+  if (!plate) return "Not on a plate";
+  return plate.name ? `Plate ${plate.index} · ${plate.name}` : `Plate ${plate.index}`;
+}
+
+/** The column titles of a plate's table, under the plate's title. */
+function ColumnHeaders() {
+  const title = "text-xs font-medium text-muted-foreground";
+  return (
+    <View class="flex-row gap-3 px-5 py-1.5 border-b border-border">
+      <Text class="w-3" />
+      <Text class={`flex-1 ${title}`}>Object</Text>
+      <Text class={`${filamentColumn} ${title}`}>Filament</Text>
+      <Text class={`${partsColumn} text-end ${title}`}>Parts</Text>
+      <Text class={`${facesColumn} text-end ${title}`}>Faces</Text>
+    </View>
+  );
+}
+
+export function Objects(props: { objects: Obj[]; plates: Plate[]; filaments: Filament[] }) {
+  const groups = () => groupByPlate(props.objects, props.plates);
+  return (
+    <If when={props.objects.length > 0} else={<Text class="p-5 text-muted-foreground">No objects.</Text>}>
+      <Scroll class="flex-1" contentClass="pb-5">
+        <Each of={groups()}>
+          {(g) => (
+            // A plate is a section: its title, then a table of its objects with its own column titles.
+            <View>
+              <View class="flex-row items-baseline gap-2 px-5 pt-5 pb-2">
+                <Text role="header" class="text-sm font-semibold text-foreground">
+                  {plateTitle(g().plate)}
+                </Text>
+                <Text class="text-xs text-muted-foreground">{count(g().objects.length, "object")}</Text>
+              </View>
+              <ColumnHeaders />
+              <Each of={g().objects}>
+                {(item) => <ObjectRow object={item().object} instances={item().instances} filaments={props.filaments} />}
+              </Each>
+            </View>
+          )}
+        </Each>
+      </Scroll>
+    </If>
   );
 }

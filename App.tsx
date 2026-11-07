@@ -116,7 +116,7 @@ function App() {
                 <Overview report={r()} onShowIssues={() => tab.set("issues")} />
               </If>
               <If when={tab() === "objects"}>
-                <Objects objects={r().objects} />
+                <Objects objects={r().objects} plates={r().plates} filaments={r().summary.filaments} />
               </If>
               <If when={tab() === "settings"}>
                 <Settings settings={r().settings} summary={r().summary} />
