@@ -14,10 +14,13 @@ Built with [nsh](https://nsh.dev): the UI is TSX (`App.tsx`, `ui/`) and the pars
 ## Use
 
 ```sh
-nsh run                                   # then drop a .3mf on the window, or press "Open 3MF…"
+nsh run                                   # then drop a .3mf on the window, or press "Open 3MF…" (⌘O)
 INSPECT_3MF=/path/to/project.3mf nsh run  # open a file at launch (a .3mf argument works too)
 cargo run --release --example inspect -- project.3mf   # the same report as JSON, no UI
 ```
+
+The last ten projects opened are listed on the start screen, under the ▾ beside "Open 3MF…" and in
+File › Open Recent; one moved or deleted since shows as not found.
 
 ## Develop
 
@@ -32,6 +35,7 @@ nsh package --target macos
 | `src/parser.rs` | Reads a 3MF into a `Report` (zip + streaming XML: a 36 MB model parses in ~0.4 s) and runs the health checks. No UI code. |
 | `src/lib.rs` | The `Inspector` module TSX imports: `pick()`, `open(path)`, `preview(path, entry)`, `image(path, entry)`, `launchPath()` |
 | `ui/types.ts` | The report's TypeScript shape (keep in sync with `parser.rs`) |
+| `ui/Recent.tsx` | The recent files: kept in the app's storage, the start screen's list and the menus' items |
 | `ui/controls.tsx` | The app's styled controls (buttons, fields, tabs, badges, tags, highlighted text), from the theme's tokens (`nsh.json`); pages use these |
 | `App.tsx`, `ui/*.tsx` | The window, tabs and views |
 | `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), `cube_changed.3mf` (`cube_lines.3mf` with a `different_settings_to_system`), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |

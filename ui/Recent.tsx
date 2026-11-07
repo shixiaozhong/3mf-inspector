@@ -1,0 +1,112 @@
+// The projects opened lately, newest first, kept across launches in the app's storage: listed
+// on the start screen, and in the menus (`recentMenu`) once a project is open.
+import { Storage, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { Menu, type MenuItem } from "nsh/desktop";
+import { ActionButton, focusRingInset, IconButton } from "./controls";
+import closeIcon from "./icons/close.svg";
+
+/** How many recent files are kept. */
+export const recentLimit = 10;
+const key = "recent";
+
+/** `list` with `path` first, once, cut to `recentLimit`. */
+export function withRecent(list: readonly string[], path: string): string[] {
+  return [path, ...list.filter((p) => p !== path)].slice(0, recentLimit);
+}
+
+/** The recent files saved: none when nothing (or something unreadable) is. */
+export async function loadRecent(): Promise<string[]> {
+  try {
+    const saved: unknown = JSON.parse((await Storage.getItem(key)) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((p): p is string => typeof p === "string").slice(0, recentLimit) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Saves `list` as the recent files. */
+export function saveRecent(list: readonly string[]) {
+  Storage.setItem(key, JSON.stringify(list)).catch(() => {});
+}
+
+/** A path's file name and the folder it is in, `~` for the home folder `home`. */
+export function splitPath(path: string, home?: string): { name: string; folder: string } {
+  const cut = path.lastIndexOf("/");
+  let folder = cut > 0 ? path.slice(0, cut) : "/";
+  if (home && (folder === home || folder.startsWith(`${home}/`))) folder = `~${folder.slice(home.length)}`;
+  return { name: path.slice(cut + 1), folder };
+}
+
+/** What the recent files do, for the list and the menus. */
+export interface RecentActions {
+  onOpen: (path: string) => void;
+  onRemove: (path: string) => void;
+  onClear: () => void;
+}
+
+/** The recent files as menu items (File › Open Recent, the header's menu): each by its name, with
+ * its folder when another has the same name; those not found dimmed; then Clear Menu. */
+export function recentMenu(paths: readonly string[], missing: readonly string[], actions: RecentActions, home?: string): MenuItem[] {
+  const parts = paths.map((p) => splitPath(p, home));
+  return [
+    ...paths.map((path, i) => {
+      const { name, folder } = parts[i];
+      const shared = parts.some((other, j) => j !== i && other.name === name);
+      return {
+        label: shared ? `${name} — ${folder}` : name,
+        disabled: missing.includes(path),
+        onSelect: () => actions.onOpen(path),
+      };
+    }),
+    { type: "separator" },
+    { label: "Clear Menu", disabled: paths.length === 0, onSelect: actions.onClear },
+  ];
+}
+
+/** The start screen's list of recent files: a press opens one; its × (on hover) or its context
+ * menu removes it from the list; Clear empties the list. A file not found says so. */
+export function RecentFiles(props: RecentActions & { paths: readonly string[]; missing: readonly string[]; home?: string }) {
+  return (
+    <View testID="recent" class="gap-1">
+      <View class="flex-row items-center justify-between ps-2">
+        <Text class="text-sm font-medium text-muted-foreground">Recent</Text>
+        <ActionButton label="Clear" variant="ghost" size="sm" onPress={props.onClear} />
+      </View>
+      <Each of={props.paths} key={(p) => p}>
+        {(path) => {
+          const parts = () => splitPath(path(), props.home);
+          const missing = () => props.missing.includes(path());
+          return (
+            <View
+              class="group flex-row items-center gap-1 rounded-md pe-1 hover:bg-muted"
+              onContextMenu={(e) =>
+                Menu.popup(
+                  [
+                    { label: "Open", disabled: missing(), onSelect: () => props.onOpen(path()) },
+                    { label: "Remove from Recent", onSelect: () => props.onRemove(path()) },
+                  ],
+                  e.pagePosition,
+                )
+              }
+            >
+              <Button
+                onPress={() => props.onOpen(path())}
+                accessibilityLabel={parts().name}
+                class={`flex-1 gap-0.5 rounded-md px-2 py-1.5 select-none ${focusRingInset}`}
+              >
+                <Text class={`text-sm ${missing() ? "text-muted-foreground" : "text-foreground"}`} style={{ numberOfLines: 1 }}>
+                  {parts().name}
+                </Text>
+                <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
+                  {missing() ? `Not found · ${parts().folder}` : parts().folder}
+                </Text>
+              </Button>
+              <IconButton icon={closeIcon} label="Remove from Recent" onPress={() => props.onRemove(path())} reveal />
+            </View>
+          );
+        }}
+      </Each>
+    </View>
+  );
+}

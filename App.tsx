@@ -1,13 +1,17 @@
-import { mount, setColorScheme, signal, Storage, Text, View } from "nsh";
+import { effect, mount, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
+import { isAvailable as isDesktop, Menu } from "nsh/desktop";
+import { homedir } from "os";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
 import { formatBytes } from "./ui/common";
-import { ActionButton, PageTab, SegmentedControl } from "./ui/controls";
+import { ActionButton, IconButton, PageTab, SegmentedControl } from "./ui/controls";
 import { Files } from "./ui/Files";
 import { Objects } from "./ui/Objects";
 import { Overview } from "./ui/Overview";
+import { loadRecent, RecentFiles, recentMenu, saveRecent, splitPath, withRecent, type RecentActions } from "./ui/Recent";
 import { Settings } from "./ui/Settings";
 import type { Report } from "./ui/types";
+import chevronDownIcon from "./ui/icons/chevron-down.svg";
 import monitorIcon from "./ui/icons/monitor.svg";
 import moonIcon from "./ui/icons/moon.svg";
 import sunIcon from "./ui/icons/sun.svg";
@@ -50,12 +54,41 @@ function App() {
     <SegmentedControl testID="appearance" options={appearances} value={appearance()} onChange={chooseAppearance} />
   );
 
+  // The projects opened lately, newest first, and those of them not found any more.
+  const recent = signal<string[]>([]);
+  const missing = signal<string[]>([]);
+  const home = (() => {
+    try {
+      return homedir();
+    } catch {
+      return undefined;
+    }
+  })();
+  const setRecent = (list: string[]) => {
+    recent.set(list);
+    missing.set(Inspector.missing(list));
+    saveRecent(list);
+  };
+  const recentActions: RecentActions = {
+    onOpen: (path) => openRecent(path),
+    onRemove: (path) => setRecent(recent().filter((p) => p !== path)),
+    onClear: () => setRecent([]),
+  };
+  // Loaded before a project opens, so that one goes first.
+  const recentLoaded = loadRecent().then((list) => {
+    recent.set(list);
+    missing.set(Inspector.missing(list));
+  });
+
   async function load(path: string) {
     loading.set(path.split("/").pop() ?? path);
     error.set(null);
     try {
-      report.set(JSON.parse(await Inspector.open(path)) as Report);
+      const opened = JSON.parse(await Inspector.open(path)) as Report;
+      report.set(opened);
       tab.set("overview");
+      await recentLoaded;
+      setRecent(withRecent(recent(), opened.path));
     } catch (e) {
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
@@ -70,6 +103,71 @@ function App() {
     } catch (e) {
       error.set(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** Opens a recent file, unless it has gone: then says so, and the list shows it not found. */
+  function openRecent(path: string) {
+    if (Inspector.missing([path]).length > 0) {
+      missing.set(Inspector.missing(recent()));
+      error.set(`Cannot find ${splitPath(path).name}: it was moved or deleted.`);
+      return;
+    }
+    load(path);
+  }
+
+  // The header's menu of recent files, under its button.
+  let recentButton: ViewRef | undefined;
+  async function showRecentMenu() {
+    const at = await recentButton?.measure();
+    await Menu.popup(
+      recentMenu(recent(), missing(), recentActions, home),
+      at ? { x: at.pagePosition.x, y: at.pagePosition.y + at.bounds.size.height + 4 } : undefined,
+    );
+  }
+
+  // The menu bar: File › Open… (⌘O) and Open Recent, with the standard app, Edit and Window menus.
+  if (isDesktop) {
+    effect(() =>
+      Menu.setApplicationMenu([
+        {
+          label: "3MF Inspector",
+          submenu: [
+            { role: "about" },
+            { type: "separator" },
+            { role: "hide" },
+            { role: "hideOthers" },
+            { role: "showAll" },
+            { type: "separator" },
+            { role: "quit" },
+          ],
+        },
+        {
+          label: "File",
+          submenu: [
+            { label: "Open…", shortcut: "mod+o", onSelect: pick },
+            { label: "Open Recent", submenu: recentMenu(recent(), missing(), recentActions, home) },
+            { type: "separator" },
+            { role: "close" },
+          ],
+        },
+        {
+          label: "Edit",
+          submenu: [
+            { role: "undo" },
+            { role: "redo" },
+            { type: "separator" },
+            { role: "cut" },
+            { role: "copy" },
+            { role: "paste" },
+            { role: "selectAll" },
+          ],
+        },
+        {
+          label: "Window",
+          submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "toggleFullScreen" }],
+        },
+      ]),
+    );
   }
 
   const launch = Inspector.launchPath();
@@ -98,14 +196,19 @@ function App() {
         else={
           <View class="flex-1 items-center justify-center p-8">
             <View class="absolute top-4 end-5">{appearancePicker()}</View>
-            <View
-              class={`min-w-md items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
-            >
-              <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
-              <Text class="text-muted-foreground">Drop a .3mf project here, or</Text>
-              <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
-              <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
-              <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
+            <View class="w-md gap-6">
+              <View
+                class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
+              >
+                <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
+                <Text class="text-muted-foreground">Drop a .3mf project here, or</Text>
+                <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
+                <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
+                <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
+              </View>
+              <If when={recent().length > 0}>
+                <RecentFiles paths={recent()} missing={missing()} home={home} {...recentActions} />
+              </If>
             </View>
           </View>
         }
@@ -126,7 +229,12 @@ function App() {
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
               {appearancePicker()}
-              <ActionButton label="Open 3MF…" onPress={pick} />
+              <View class="flex-row items-center gap-0.5">
+                <ActionButton label="Open 3MF…" onPress={pick} />
+                <View ref={(r) => (recentButton = r)}>
+                  <IconButton icon={chevronDownIcon} label="Open Recent" onPress={showRecentMenu} />
+                </View>
+              </View>
             </View>
             <If when={error()}>
               {(msg) => <Text class="text-destructive px-5 pb-2 text-sm">{msg()}</Text>}

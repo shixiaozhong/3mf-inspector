@@ -39,6 +39,12 @@ impl Inspector {
             .or_else(|| std::env::var("INSPECT_3MF").ok().filter(|p| !p.is_empty()))
     }
 
+    /// Those of `paths` (paths or `file:` URLs) that are not files any more:
+    /// recent files moved or deleted since.
+    pub fn missing(paths: Vec<String>) -> Vec<String> {
+        paths.into_iter().filter(|p| !local_path(p).is_file()).collect()
+    }
+
     /// Inspects the 3MF at `path` (a path or a `file:` URL): the report as JSON.
     pub async fn open(path: String) -> Result<String, JsError> {
         let path = local_path(&path);

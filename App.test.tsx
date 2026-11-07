@@ -5,6 +5,7 @@ import { buildTree, byName, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import { extras, faces, groupByPlate } from "./ui/Objects";
 import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
+import { recentMenu, splitPath, withRecent } from "./ui/Recent";
 import { compareSettings } from "./ui/Settings";
 import type { Entry, Obj, Part, Plate, Setting } from "./ui/types";
 
@@ -25,6 +26,66 @@ test("starts empty", async () => {
   const app = await open("./App.tsx", desktop);
   expect(app.texts()).toContain("3MF Inspector");
   expect(app.texts()).toContain("Open 3MF…");
+});
+
+const fixturePath = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
+const noActions = { onOpen() {}, onRemove() {}, onClear() {} };
+
+test("the recent files: newest first, once, ten at most", () => {
+  const ten = Array.from({ length: 10 }, (_, i) => `/p/${i}.3mf`);
+  expect(withRecent(ten, "/p/3.3mf")).toEqual(["/p/3.3mf", ...ten.filter((p) => p !== "/p/3.3mf")]);
+  expect(withRecent(ten, "/p/new.3mf")).toEqual(["/p/new.3mf", ...ten.slice(0, 9)]);
+  expect(splitPath("/Users/me/prints/a.3mf", "/Users/me")).toEqual({ name: "a.3mf", folder: "~/prints" });
+  expect(splitPath("/a.3mf")).toEqual({ name: "a.3mf", folder: "/" });
+});
+
+test("the recent menu names a file by its folder too when another has its name", () => {
+  const items = recentMenu(["/x/a.3mf", "/y/a.3mf", "/y/b.3mf"], ["/y/b.3mf"], noActions);
+  expect(items.map((i) => ("label" in i ? i.label : "-"))).toEqual(["a.3mf — /x", "a.3mf — /y", "b.3mf", "-", "Clear Menu"]);
+  expect(items.map((i) => ("disabled" in i ? i.disabled : undefined))).toEqual([false, false, true, undefined, false]);
+});
+
+test("an opened project goes first in the recent files", async () => {
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(["/gone/old.3mf"]) } });
+  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
+  await app.waitFor("text:cube_lines.3mf");
+  await app.waitUntil(() => JSON.parse(app.storage().recent ?? "[]").length === 2);
+  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_lines.3mf"), "/gone/old.3mf"]);
+});
+
+test("the start screen lists the recent files, and one opens with a press", async () => {
+  const recent = [fixturePath("cube_lines.3mf"), "/gone/old.3mf"];
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  expect(app.texts()).toContain("cube_lines.3mf");
+  expect(app.texts()).toContain("Not found · /gone");
+  await app.press("label:old.3mf");
+  expect(app.texts()).toContain("Cannot find old.3mf: it was moved or deleted.");
+  await app.press("label:cube_lines.3mf");
+  await app.waitFor("text:Plate 1");
+});
+
+test("a recent file is removed from the list, or all with Clear", async () => {
+  const recent = [fixturePath("cube_lines.3mf"), "/gone/old.3mf"];
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  await app.press("label:Remove from Recent >> nth=0");
+  expect(app.texts()).not.toContain("cube_lines.3mf");
+  expect(JSON.parse(app.storage().recent)).toEqual(["/gone/old.3mf"]);
+  await app.press("Clear");
+  expect(app.texts()).not.toContain("Recent");
+  expect(app.storage().recent).toBe("[]");
+});
+
+test("the header's menu opens a recent file", async () => {
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify([fixturePath("pa_pattern.3mf")]) } });
+  await app.waitFor("text:Recent");
+  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
+  await app.waitFor("text:cube_lines.3mf");
+  await app.press("label:Open Recent");
+  expect(app.menu()?.map((e) => e.label)).toEqual(["cube_lines.3mf", "pa_pattern.3mf", "Clear Menu"]);
+  await app.chooseMenuItem("pa_pattern.3mf");
+  await app.waitFor("text:pa_pattern.3mf");
 });
 
 test("the appearance follows the choice and is kept", async () => {
