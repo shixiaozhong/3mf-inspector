@@ -159,7 +159,7 @@ function App() {
                 />
               </If>
               <If when={tab() === "settings"}>
-                <Settings settings={r().settings} summary={r().summary} />
+                <Settings settings={r().settings} summary={r().summary} fileName={r().fileName} />
               </If>
               <If when={tab() === "files"}>
                 <Files path={r().path} entries={r().entries} />

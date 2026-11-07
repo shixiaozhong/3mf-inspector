@@ -5,7 +5,8 @@ import { buildTree, byName, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import { extras, faces, groupByPlate } from "./ui/Objects";
 import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
-import type { Entry, Obj, Part, Plate } from "./ui/types";
+import { compareSettings } from "./ui/Settings";
+import type { Entry, Obj, Part, Plate, Setting } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
 const desktop = { platform: "macos", width: 1100, height: 800 } as const;
@@ -276,6 +277,21 @@ test("the Objects tab lists each plate's objects under column headers", async ()
     expect(app.texts()).toContain(text);
   }
   expect(app.texts()).not.toContain("Not on a plate");
+});
+
+test("two files' settings compare by key", () => {
+  const set = (key: string, value: string, items: string[] | null = null): Setting => ({
+    key, value, items, itemLabels: null, changedIn: [],
+  });
+  const rows = compareSettings(
+    [set("layer_height", "0.2"), set("wall_loops", "2"), set("only_a", "1")],
+    [set("layer_height", "0.2"), set("wall_loops", "3"), set("only_b", "x")],
+  );
+  expect(rows.map((r) => [r.key, r.status])).toEqual([
+    ["layer_height", "same"], ["only_a", "onlyHere"], ["only_b", "onlyThere"], ["wall_loops", "changed"],
+  ]);
+  expect(rows[2].here).toBeNull();
+  expect(rows[3].there?.value).toBe("3");
 });
 
 test("the Overview lists the issues first", async () => {
