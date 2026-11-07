@@ -62,7 +62,7 @@ The app is signed ad hoc for local use and is not notarized. Opening a `.3mf` fr
 - **Files**: every archive entry with its type, size and compressed size, in folders sorted with numbers by value; a preview of the whole file (images, or text with XML and JSON highlighting and folds), with find, match case and regex
 - **Compare two projects**: in every tab until you stop. The Overview counts the plates, objects and settings that differ and puts both files' metadata, print and filaments side by side; the Objects tab pairs plates by number and objects by name, and lists what differs, down to a part's own settings, or that an object moved to another plate; the Settings tab compares key by key
 - **Recent files**: the last ten, on the start screen, in File › Open Recent and under the buttons' ▾, to open or to compare with; a file moved or deleted since shows as not found
-- **Light, dark and system appearance**, kept across launches
+- **English and Chinese**: follows the system language or a choice from the globe button (or View › Language); light, dark and system appearance; both kept across launches
 
 ## Supported files
 

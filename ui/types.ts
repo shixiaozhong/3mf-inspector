@@ -114,6 +114,11 @@ export type Level = "error" | "warning" | "info";
 
 export interface Issue {
   level: Level;
+  /** What kind of problem (`ui/messages.ts`'s `issues` say it in each language). */
+  code: string;
+  /** The values its sentence names, by name (`plate`, `file`…). */
+  params: Record<string, string>;
+  /** The sentence in English. */
   message: string;
 }
 

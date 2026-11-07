@@ -4,6 +4,7 @@
 import { Image, Text, token, View, type ImageAsset, type InputRef, type TextStyle } from "nsh";
 import { Button, Input, Tab, Toggle, ToggleGroup, Tooltip } from "nsh/base";
 import closeIcon from "./icons/close.svg";
+import { t } from "./i18n";
 
 /* Controls are `select-none`: the window's texts are selectable, and a click on a
  * control's label must press it, not start a text selection. */
@@ -145,7 +146,7 @@ export function TextField(props: {
         <View class="absolute inset-y-0 end-1.5 justify-center">
           <IconButton
             icon={closeIcon}
-            label="Clear"
+            label={t().common.clear}
             onPress={() => {
               props.onChange("");
               input?.focus();

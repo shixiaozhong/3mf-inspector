@@ -13,6 +13,7 @@ import {
 } from "./controls";
 import { Swatch } from "./common";
 import searchIcon from "./icons/search.svg";
+import { t } from "./i18n";
 import type { Setting, Summary } from "./types";
 
 // The columns' widths, shared by the header and the rows so they line up.
@@ -50,6 +51,18 @@ function Item(props: { label: string; value: string; query: string; differs?: bo
   );
 }
 
+/** An item's label: its number, or what the list names it (a source of
+ * `different_settings_to_system`, in the interface's language). */
+const itemLabel = (s: Setting, i: number) => {
+  const named = s.itemLabels?.[i];
+  return named ? t().common.source(named) : String(i + 1);
+};
+
+/** What a list cell shows while the row it showed is gone, until the list reuses it: a cell can
+ * read its item once more after a search has removed it. */
+const blankSetting: Setting = { key: "", value: "", items: null, itemLabels: null, changedIn: [] };
+const blankCompareRow: CompareRow = { key: "", here: null, there: null, status: "same" };
+
 /** The setting whose items list, as "a;b;c", the keys that differ from the system presets. */
 const diffsKey = "different_settings_to_system";
 
@@ -63,7 +76,7 @@ function ChangedKeys(props: { groups: string[]; labels: string[]; query: string;
       <Each of={props.groups} key="index">
         {(group, i) => (
           <View class="flex-row items-start gap-2">
-            <Text class="w-20 text-xs leading-6 text-muted-foreground">{props.labels[i()]}</Text>
+            <Text class="w-20 text-xs leading-6 text-muted-foreground">{t().common.source(props.labels[i()])}</Text>
             <View class="flex-1 flex-row flex-wrap gap-1">
               <If when={keys(group()).length > 0} else={<Text class="text-sm leading-6 text-muted-foreground">—</Text>}>
                 <Each of={keys(group())}>
@@ -71,7 +84,7 @@ function ChangedKeys(props: { groups: string[]; labels: string[]; query: string;
                     <Tag
                       label={key()}
                       query={props.query}
-                      action={{ icon: searchIcon, label: `Show ${key()}`, onPress: () => props.onPick(key()) }}
+                      action={{ icon: searchIcon, label: t().settings.showKey(key()), onPress: () => props.onPick(key()) }}
                     />
                   )}
                 </Each>
@@ -110,10 +123,7 @@ function Value(props: { value: string; query: string; expanded: boolean; onToggl
   // What the search matches in the lines a collapsed value hides, for the button to say.
   const hidden = () =>
     matchParts(lines().slice(collapsedLines).join("\n"), props.query).filter((p) => p.match).length;
-  const showAll = () => {
-    const more = hidden() ? ` · ${hidden()} more ${hidden() === 1 ? "match" : "matches"}` : "";
-    return `Show all ${lines().length} lines${more}`;
-  };
+  const showAll = () => t().settings.showAll(lines().length, hidden());
   return (
     <If
       when={lines().length > collapsedLines}
@@ -135,7 +145,7 @@ function Value(props: { value: string; query: string; expanded: boolean; onToggl
         <ActionButton
           variant="ghost"
           size="sm"
-          label={props.expanded ? "Show fewer lines" : showAll()}
+          label={props.expanded ? t().settings.showFewer : showAll()}
           onPress={props.onToggle}
         />
       </View>
@@ -181,7 +191,7 @@ function CompareValue(props: {
   const otherItem = (i: number) => props.other?.items?.[i] ?? (i === 0 ? props.other?.value : undefined);
   return (
     <View class="flex-1">
-      <If when={props.setting} else={<Text class="text-sm text-muted-foreground italic">Not in this file</Text>}>
+      <If when={props.setting} else={<Text class="text-sm text-muted-foreground italic">{t().common.notInFile}</Text>}>
         {(s) => (
           <If
             when={s().items}
@@ -193,7 +203,7 @@ function CompareValue(props: {
                 style={{ borderColor: props.other && props.other.value !== s().value ? token("warning") : "transparent" }}
               >
                 {/* An empty value says so, not to look like a key the file lacks. */}
-                <If when={s().value !== ""} else={<Text class="text-sm text-muted-foreground italic">Empty</Text>}>
+                <If when={s().value !== ""} else={<Text class="text-sm text-muted-foreground italic">{t().settings.empty}</Text>}>
                   <Value value={s().value} query={props.query} expanded={props.expanded} onToggle={props.onToggle} />
                 </If>
               </View>
@@ -204,7 +214,7 @@ function CompareValue(props: {
                 <Each of={items()} key="index">
                   {(item, i) => (
                     <Item
-                      label={s().itemLabels?.[i()] ?? String(i() + 1)}
+                      label={itemLabel(s(), i())}
                       value={item()}
                       query={props.query}
                       differs={props.other != null && otherItem(i()) !== item()}
@@ -253,22 +263,23 @@ export function SettingsCompare(props: {
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
         <TextField
           testID="compare-search"
-          placeholder="Search by key or either value; words in any order"
+          placeholder={t().settings.compareSearch}
           value={query()}
           onChange={(q) => query.set(q)}
         />
         <ToggleButton
           size="md"
-          label={`Differences only (${differences()})`}
+          label={t().settings.differencesOnly(differences())}
           selected={differencesOnly()}
           onPress={() => differencesOnly.update((v) => !v)}
         />
-        <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
+        <Text class="text-xs text-muted-foreground">{t().settings.shown(visible().length)}</Text>
       </View>
       <View class="flex-row gap-4 px-5 py-1.5 border-b border-border">
-        <Text class={`w-64 ${title}`}>Key</Text>
+        <Text class={`w-64 ${title}`}>{t().settings.key}</Text>
         <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-          {props.hereName} <Text class="font-normal">(this file)</Text>
+          {props.hereName}
+          <Text class="font-normal">{t().common.thisFile}</Text>
         </Text>
         <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
           {props.there.name}
@@ -281,29 +292,32 @@ export function SettingsCompare(props: {
         class="flex-1"
         empty={
           <Text class="p-5 text-muted-foreground">
-            {differences() === 0 ? "The two files have the same settings." : "No setting matches."}
+            {differences() === 0 ? t().settings.sameSettings : t().settings.noMatch}
           </Text>
         }
       >
-        {(r) => (
-          <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
-            <KeyCell class="w-64" settingKey={r().key} query={query()} />
-            <CompareValue
-              setting={r().here}
-              other={r().there}
-              query={query()}
-              expanded={expanded().has(`here:${r().key}`)}
-              onToggle={() => toggle(`here:${r().key}`)}
-            />
-            <CompareValue
-              setting={r().there}
-              other={r().here}
-              query={query()}
-              expanded={expanded().has(`there:${r().key}`)}
-              onToggle={() => toggle(`there:${r().key}`)}
-            />
-          </View>
-        )}
+        {(item) => {
+          const r = () => item() ?? blankCompareRow;
+          return (
+            <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
+              <KeyCell class="w-64" settingKey={r().key} query={query()} />
+              <CompareValue
+                setting={r().here}
+                other={r().there}
+                query={query()}
+                expanded={expanded().has(`here:${r().key}`)}
+                onToggle={() => toggle(`here:${r().key}`)}
+              />
+              <CompareValue
+                setting={r().there}
+                other={r().here}
+                query={query()}
+                expanded={expanded().has(`there:${r().key}`)}
+                onToggle={() => toggle(`there:${r().key}`)}
+              />
+            </View>
+          );
+        }}
       </List>
     </View>
   );
@@ -311,9 +325,8 @@ export function SettingsCompare(props: {
 
 /** Why a file shows no settings: none saved, or another slicer's, which are not read. */
 function noSettings(summary: Summary): string {
-  if (summary.orcaFamily) return "This file has no project settings.";
-  const by = summary.application || "This file's application";
-  return `${by} keeps its settings in its own format, which is not read. Its files are in the Files tab.`;
+  if (summary.orcaFamily) return t().settings.noSettings;
+  return t().settings.otherFormat(summary.application);
 }
 
 export function Settings(props: {
@@ -355,16 +368,19 @@ export function Settings(props: {
       if (index >= 0) requestAnimationFrame(() => list?.scrollToIndex({ index, animated: false }));
     }
   };
-  const row = (s: () => Setting) => (
-    <SettingRow
-      setting={s()}
-      query={query()}
-      expanded={expanded().has(s().key)}
-      onToggle={() => toggle(s().key)}
-      onPick={(key) => query.set(key)}
-    />
-  );
-  const empty = <Text class="p-5 text-muted-foreground">No setting matches.</Text>;
+  const row = (item: () => Setting) => {
+    const s = () => item() ?? blankSetting;
+    return (
+      <SettingRow
+        setting={s()}
+        query={query()}
+        expanded={expanded().has(s().key)}
+        onToggle={() => toggle(s().key)}
+        onPick={(key) => query.set(key)}
+      />
+    );
+  };
+  const empty = <Text class="p-5 text-muted-foreground">{t().settings.noMatch}</Text>;
 
   return (
     <If
@@ -374,23 +390,23 @@ export function Settings(props: {
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
         <TextField
           testID="search"
-          placeholder={`Search ${props.settings.length} settings by key or value; words in any order`}
+          placeholder={t().settings.search(props.settings.length)}
           value={query()}
           onChange={(q) => query.set(q)}
         />
         <ToggleButton
           size="md"
-          label={`Changed from system (${changedCount()})`}
+          label={t().settings.changedFromSystem(changedCount())}
           selected={onlyChanged()}
           onPress={() => onlyChanged.update((v) => !v)}
         />
-        <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
+        <Text class="text-xs text-muted-foreground">{t().settings.shown(visible().length)}</Text>
       </View>
       <If when={props.settings.length > 0} else={<Text class="p-5 text-muted-foreground">{noSettings(props.summary)}</Text>}>
         <View class="flex-row gap-4 px-5 py-1.5 border-b border-border">
-          <Text class={`${keyColumn} text-xs font-medium text-muted-foreground`}>Key</Text>
-          <Text class="flex-1 text-xs font-medium text-muted-foreground">Value</Text>
-          <Text class={`${changedColumn} text-end text-xs font-medium text-muted-foreground`}>Changed in</Text>
+          <Text class={`${keyColumn} text-xs font-medium text-muted-foreground`}>{t().settings.key}</Text>
+          <Text class="flex-1 text-xs font-medium text-muted-foreground">{t().settings.value}</Text>
+          <Text class={`${changedColumn} text-end text-xs font-medium text-muted-foreground`}>{t().settings.changedIn}</Text>
         </View>
         {/* Both lists keep their size and place: one made `hidden` would lay its rows out
             again at no width, and come back somewhere else. */}
@@ -451,7 +467,7 @@ function SettingRow(props: {
               else={
                 <View class="flex-row flex-wrap gap-1.5">
                   <Each of={items()} key="index">
-                    {(item, i) => <Item label={s().itemLabels?.[i()] ?? String(i() + 1)} value={item()} query={props.query} />}
+                    {(item, i) => <Item label={itemLabel(s(), i())} value={item()} query={props.query} />}
                   </Each>
                 </View>
               }
@@ -462,7 +478,7 @@ function SettingRow(props: {
         </If>
       </View>
       <View class={`${changedColumn} flex-row flex-wrap justify-end gap-1`}>
-        <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
+        <Each of={s().changedIn}>{(c) => <Badge label={t().common.source(c())} tone="info" />}</Each>
       </View>
     </View>
   );

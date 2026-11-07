@@ -12,9 +12,14 @@ import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
 import { recentMenu, splitPath, withRecent } from "./ui/Recent";
 import { compareSettings } from "./ui/Settings";
 import type { Entry, Obj, Part, Plate, Report, Setting } from "./ui/types";
+import { setLanguageChoice } from "./ui/i18n";
+import { en, zh } from "./ui/messages";
+
+// The pure functions below say things in English, whatever the machine's language.
+setLanguageChoice("en");
 
 // A desktop window: files are dropped on desktops only.
-const desktop = { platform: "macos", width: 1100, height: 800 } as const;
+const desktop = { platform: "macos", width: 1100, height: 800, locale: "en-US" } as const;
 // A `file:` URL, as a file manager drops it (tests run from `asset:` URLs).
 const local = (relative: string) => `file://${new URL(relative, import.meta.url).pathname}`;
 const fixture = (name: string) => local(`./fixtures/${name}`);
@@ -32,12 +37,14 @@ test("starts empty", async () => {
   expect(app.texts()).toContain("Open 3MF…");
 });
 
-// The path the app reports for a fixture: `/…`, or `C:\\…` on Windows (tests run from `asset:`
+// The path the app reports for a fixture: `/…`, or `C:\\…` / `\\…` on Windows (tests run from `asset:`
 // URLs, which `fileURLToPath` leaves as they are).
-const fixturePath = (name: string) => {
-  const path = decodeURIComponent(new URL(`./fixtures/${name}`, import.meta.url).pathname);
-  return platform() === "win32" ? path.replace(/^\/([A-Za-z]:)/, "$1").replaceAll("/", "\\") : path;
+const localPath = (relative: string) => {
+  const path = decodeURIComponent(new URL(relative, import.meta.url).pathname);
+  // nsh's `platform()` says "windows" (not Node's "win32"); the URL may carry no drive (`/a/…`).
+  return platform() === "windows" ? path.replace(/^\/([A-Za-z]:)/, "$1").replaceAll("/", "\\") : path;
 };
+const fixturePath = (name: string) => localPath(`./fixtures/${name}`);
 const noActions = { onOpen() {}, onRemove() {}, onClear() {} };
 
 test("the recent files: newest first, once, ten at most", () => {
@@ -670,4 +677,40 @@ test("Compare With › Other File… opens nothing until a file is chosen", asyn
   await app.chooseMenuItem("Compare With > Other File…");
   expect(app.texts()).toContain("Compare two files…");
   expect(app.texts()).not.toContain("Overview");
+});
+
+test("a Chinese system shows the interface in Chinese", async () => {
+  const app = await open("./App.tsx", { ...desktop, locale: "zh-Hans-CN" });
+  expect(app.texts()).toContain("打开 3MF…");
+  expect(app.texts()).toContain("对比两个文件…");
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
+  await app.waitFor("text:cube.3mf");
+  for (const text of ["概览", "对象 (1)", "设置 (21)", "文件 (7)", "问题 (3)", "盘 (1)"]) expect(app.texts()).toContain(text);
+  // The parser's issues too, by their codes.
+  expect(app.texts()).toContain("盘 1 指定的缩略图 Metadata/plate_1.png 不在归档里");
+  // Keys stay the file's.
+  expect(app.texts()).toContain("Application");
+});
+
+test("the language is chosen from its menu and kept", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.press("label:Language");
+  expect(app.menu()?.map((e) => `${e.label}${e.checked ? " ✓" : ""}`)).toEqual(["System ✓", "English", "中文"]);
+  await app.chooseMenuItem("中文");
+  expect(app.texts()).toContain("打开 3MF…");
+  expect(app.storage()).toMatchObject({ language: "zh" });
+  // A saved choice wins over the system's language.
+  const again = await open("./App.tsx", { ...desktop, locale: "zh-Hans-CN", storage: { language: "en" } });
+  await again.waitFor("text:Open 3MF…");
+});
+
+test("issues are said in both languages, English as the parser says it", async () => {
+  // That every code the parser has is here is the parser's test (`issue_codes_are_in_both_languages`).
+  expect(Object.keys(zh.issues).sort()).toEqual(Object.keys(en.issues).sort());
+  for (const name of ["cube.3mf", "cube_v2.3mf", "bambu_plate.3mf", "geometry_only.3mf", "prusa_tetra.3mf"]) {
+    for (const issue of (await report(name)).issues) {
+      const say = en.issues[issue.code as keyof typeof en.issues];
+      expect(say(issue.params)).toBe(issue.message);
+    }
+  }
 });

@@ -4,21 +4,13 @@ import { Scroll, Text, token, View } from "nsh";
 import { Swatch, SectionTitle } from "./common";
 import { ActionButton } from "./controls";
 import type { OverviewRow, OverviewSection, ProjectDiff } from "./compare";
+import { t } from "./i18n";
 
 const labelColumn = "w-48";
 const title = "text-xs font-medium text-muted-foreground";
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** The objects' differences in words: "1 differs · 2 only in this file"; "None" when none. */
-export function objectsInWords(o: ProjectDiff["objects"]): string {
-  const parts = [
-    o.changed > 0 ? `${o.changed} ${o.changed === 1 ? "differs" : "differ"}` : "",
-    o.moved > 0 ? `${o.moved} on another plate` : "",
-    o.onlyHere > 0 ? `${o.onlyHere} only in this file` : "",
-    o.onlyThere > 0 ? `${o.onlyThere} only in the other` : "",
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : "None differ";
-}
+/** The objects' differences in words: "1 differs · 2 only in this file"; "None differ" when none. */
+export const objectsInWords = (o: ProjectDiff["objects"]): string => t().compare.objectsDiffer(o);
 
 /** One side's value, outlined when it differs from the other's; the room kept either way so
  * values line up. */
@@ -54,12 +46,12 @@ function Row(props: { row: OverviewRow }) {
 }
 
 /** A count of differences and the tab that shows them. */
-function Summary(props: { label: string; value: string; onShow: () => void }) {
+function Summary(props: { label: string; value: string; show: string; onShow: () => void }) {
   return (
     <View class="flex-row items-center gap-4 py-0.5">
       <Text class={`${labelColumn} text-sm text-muted-foreground`}>{props.label}</Text>
       <Text class="flex-1 text-sm text-foreground">{props.value}</Text>
-      <ActionButton label={`Show ${props.label.toLowerCase()}`} variant="ghost" size="sm" onPress={props.onShow} />
+      <ActionButton label={props.show} variant="ghost" size="sm" onPress={props.onShow} />
     </View>
   );
 }
@@ -76,16 +68,23 @@ export function OverviewCompare(props: {
   return (
     <Scroll class="flex-1" contentClass="p-5 gap-6">
       <View class="gap-1">
-        <SectionTitle title="Differences" />
+        <SectionTitle title={t().compare.differences} />
         <Summary
-          label="Plates"
-          value={d().platesDiffering > 0 ? `${count(d().platesDiffering, "plate")} differ` : "None differ"}
+          label={t().compare.plates}
+          value={t().compare.platesDiffer(d().platesDiffering)}
+          show={t().compare.showPlates}
           onShow={props.onShowObjects}
         />
-        <Summary label="Objects" value={objectsInWords(d().objects)} onShow={props.onShowObjects} />
         <Summary
-          label="Settings"
-          value={d().settings > 0 ? `${count(d().settings, "setting")} differ` : "None differ"}
+          label={t().compare.objects}
+          value={objectsInWords(d().objects)}
+          show={t().compare.showObjects}
+          onShow={props.onShowObjects}
+        />
+        <Summary
+          label={t().compare.settings}
+          value={t().compare.settingsDiffer(d().settings)}
+          show={t().compare.showSettings}
           onShow={props.onShowSettings}
         />
       </View>
@@ -94,7 +93,8 @@ export function OverviewCompare(props: {
         <View class="flex-row gap-4 pb-1 border-b border-border">
           <Text class={`${labelColumn} ${title}`} />
           <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-            {props.hereName} <Text class="font-normal">(this file)</Text>
+            {props.hereName}
+          <Text class="font-normal">{t().common.thisFile}</Text>
           </Text>
           <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
             {props.thereName}

@@ -2,6 +2,7 @@ import { Scroll, signal, Text, View, type ScrollRef } from "nsh";
 import { Collapsible } from "nsh/base";
 import { formatCount, subtypeName, Swatch } from "./common";
 import { Badge, focusRingInset, hint } from "./controls";
+import { t } from "./i18n";
 import type { Filament, Kv, Obj, Part, Plate } from "./types";
 
 // The columns' widths, shared by the header and the rows so they line up.
@@ -9,8 +10,6 @@ const filamentColumn = "w-44";
 const partsColumn = "w-16";
 const facesColumn = "w-28";
 
-/** `n` and the word for one or more of it: "1 part", "2 parts". */
-const count = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
 /** One group of the page: a plate and the objects on it, or the objects on none. */
 export interface PlateGroup {
@@ -50,14 +49,14 @@ const partFilament = (p: Part, o: Obj) => p.extruder || o.extruder;
 export function extras(o: Obj): string[] {
   const out: string[] = [];
   const overrides = o.overrides.length + o.parts.reduce((n, p) => n + p.overrides.length, 0);
-  if (overrides > 0) out.push(count(overrides, "override"));
+  if (overrides > 0) out.push(t().objects.overrides(overrides));
   const filaments = new Set(o.parts.map((p) => partFilament(p, o)).filter(Boolean));
-  if (filaments.size > 1) out.push(count(filaments.size, "filament"));
-  if (o.parts.some((p) => p.text)) out.push("Text");
+  if (filaments.size > 1) out.push(t().objects.filaments(filaments.size));
+  if (o.parts.some((p) => p.text)) out.push(t().common.text);
   for (const subtype of new Set(o.parts.map((p) => p.subtype).filter((t) => t !== "normal_part"))) {
     out.push(subtypeName(subtype));
   }
-  if (o.parts.some((p) => p.repairs.length > 0)) out.push("Repaired");
+  if (o.parts.some((p) => p.repairs.length > 0)) out.push(t().objects.repaired);
   return out;
 }
 
@@ -100,21 +99,21 @@ function PartRow(props: { part: Part; object: Obj; filaments: Filament[] }) {
           when={p().text != null}
           else={<Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "info"} />}
         >
-          <Badge label="Text" tone="info" />
+          <Badge label={t().common.text} tone="info" />
         </If>
-        <Text class="text-foreground text-sm">{p().name || `Part ${p().id}`}</Text>
+        <Text class="text-foreground text-sm">{p().name || t().common.partNumber(p().id)}</Text>
         <If when={text() && text() !== p().name.trim()}>
           <Text class="text-sm text-muted-foreground">“{text()}”</Text>
         </If>
         <View class="flex-1" />
         <If when={filament()}>
-          <View class="flex-row items-center gap-1.5" tooltip={hint(`Filament ${filament()}`)}>
+          <View class="flex-row items-center gap-1.5" tooltip={hint(t().common.filament(filament()))}>
             <If when={color()}>{(c) => <Swatch color={c()} />}</If>
             <Text class="text-xs text-muted-foreground tabular-nums">{filament()}</Text>
           </View>
         </If>
         <If when={p().faceCount > 0}>
-          <Text class="text-xs text-muted-foreground tabular-nums">{count(p().faceCount, "face")}</Text>
+          <Text class="text-xs text-muted-foreground tabular-nums">{t().common.faces(p().faceCount)}</Text>
         </If>
       </View>
       <If when={p().repairs.length > 0}>
@@ -176,7 +175,7 @@ function ObjectRow(props: { object: Obj; instances: number; filaments: Filament[
             <View class="ps-11 pe-5 pb-3 gap-2">
               <If when={o().overrides.length > 0}>
                 <View class="gap-1">
-                  <Text class="text-xs font-semibold text-muted-foreground">Object settings</Text>
+                  <Text class="text-xs font-semibold text-muted-foreground">{t().objects.objectSettings}</Text>
                   <KvList items={o().overrides} />
                 </View>
               </If>
@@ -199,8 +198,8 @@ function ObjectRow(props: { object: Obj; instances: number; filaments: Filament[
 }
 
 function plateTitle(plate: Plate | null): string {
-  if (!plate) return "Not on a plate";
-  return plate.name ? `Plate ${plate.index} · ${plate.name}` : `Plate ${plate.index}`;
+  if (!plate) return t().common.notOnPlate;
+  return plate.name ? t().common.plateNamed(plate.index, plate.name) : t().common.plate(plate.index);
 }
 
 /** The column titles of a plate's table, under the plate's title. */
@@ -209,10 +208,10 @@ function ColumnHeaders() {
   return (
     <View class="flex-row gap-3 px-5 py-1.5 border-b border-border">
       <Text class="w-3" />
-      <Text class={`flex-1 ${title}`}>Object</Text>
-      <Text class={`${filamentColumn} ${title}`}>Filament</Text>
-      <Text class={`${partsColumn} text-end ${title}`}>Parts</Text>
-      <Text class={`${facesColumn} text-end ${title}`}>Faces</Text>
+      <Text class={`flex-1 ${title}`}>{t().objects.object}</Text>
+      <Text class={`${filamentColumn} ${title}`}>{t().objects.filament}</Text>
+      <Text class={`${partsColumn} text-end ${title}`}>{t().objects.parts}</Text>
+      <Text class={`${facesColumn} text-end ${title}`}>{t().objects.faces}</Text>
     </View>
   );
 }
@@ -229,7 +228,7 @@ export function Objects(props: {
   const groups = () => groupByPlate(props.objects, props.plates);
   let scroll: ScrollRef | undefined;
   return (
-    <If when={props.objects.length > 0} else={<Text class="p-5 text-muted-foreground">No objects.</Text>}>
+    <If when={props.objects.length > 0} else={<Text class="p-5 text-muted-foreground">{t().objects.none}</Text>}>
       <Scroll ref={(r) => (scroll = r)} class="flex-1" contentClass="pb-5">
         <Each of={groups()}>
           {(g) => (
@@ -245,7 +244,7 @@ export function Objects(props: {
                 <Text role="header" class="text-sm font-semibold text-foreground">
                   {plateTitle(g().plate)}
                 </Text>
-                <Text class="text-xs text-muted-foreground">{count(g().objects.length, "object")}</Text>
+                <Text class="text-xs text-muted-foreground">{t().common.objects(g().objects.length)}</Text>
               </View>
               <ColumnHeaders />
               <Each of={g().objects}>

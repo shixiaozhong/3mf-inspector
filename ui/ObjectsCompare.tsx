@@ -3,27 +3,32 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
 import { Badge, ToggleButton, type BadgeTone } from "./controls";
 import { plateName, type Change, type DiffStatus, type ObjectDiff, type PlateDiff } from "./compare";
+import { t } from "./i18n";
 
 const nameColumn = "w-72";
 const title = "text-xs font-medium text-muted-foreground";
 
-/** What a status says, on its badge; nothing for the same. */
-export const statusBadge: Record<DiffStatus, { label: string; tone: BadgeTone } | null> = {
+/** How a status shows, on its badge; nothing for the same. */
+const statusTone: Record<DiffStatus, BadgeTone | null> = {
   same: null,
-  changed: { label: "Differs", tone: "warning" },
-  onlyHere: { label: "Only in this file", tone: "info" },
-  onlyThere: { label: "Only in the other", tone: "info" },
-  moved: { label: "Other plate", tone: "warning" },
+  changed: "warning",
+  onlyHere: "info",
+  onlyThere: "info",
+  moved: "warning",
+};
+export const statusBadge = (status: DiffStatus): { label: string; tone: BadgeTone } | null => {
+  const tone = statusTone[status];
+  return status === "same" || !tone ? null : { label: t().compare.status[status], tone };
 };
 
 function StatusBadge(props: { status: DiffStatus }) {
-  return <If when={statusBadge[props.status]}>{(b) => <Badge label={b().label} tone={b().tone} />}</If>;
+  return <If when={statusBadge(props.status)}>{(b) => <Badge label={b().label} tone={b().tone} />}</If>;
 }
 
 /** A value of one side; where that side has nothing, it says so. */
 function Side(props: { value: string | null }) {
   return (
-    <If when={props.value != null} else={<Text class="flex-1 text-sm text-muted-foreground italic">Not in this file</Text>}>
+    <If when={props.value != null} else={<Text class="flex-1 text-sm text-muted-foreground italic">{t().common.notInFile}</Text>}>
       <Text class="flex-1 text-sm text-foreground">{props.value}</Text>
     </If>
   );
@@ -78,15 +83,16 @@ export function ObjectsCompare(props: { plates: PlateDiff[]; hereName: string; t
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
         <ToggleButton
           size="md"
-          label={`Differences only (${differing().filter((p) => p.index != null).length} plates)`}
+          label={t().compare.differencesOnlyPlates(differing().filter((p) => p.index != null).length)}
           selected={differencesOnly()}
           onPress={() => differencesOnly.update((v) => !v)}
         />
       </View>
       <View class="flex-row gap-4 px-5 py-1.5 border-b border-border">
-        <Text class={`${nameColumn} ${title}`}>Plate and object</Text>
+        <Text class={`${nameColumn} ${title}`}>{t().compare.plateAndObject}</Text>
         <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-          {props.hereName} <Text class="font-normal">(this file)</Text>
+          {props.hereName}
+          <Text class="font-normal">{t().common.thisFile}</Text>
         </Text>
         <Text class={`flex-1 ${title}`} style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
           {props.thereName}
@@ -94,7 +100,7 @@ export function ObjectsCompare(props: { plates: PlateDiff[]; hereName: string; t
       </View>
       <If
         when={visible().length > 0}
-        else={<Text class="p-5 text-muted-foreground">The two files have the same plates and objects.</Text>}
+        else={<Text class="p-5 text-muted-foreground">{t().compare.samePlates}</Text>}
       >
         <Scroll testID="objects-compare" class="flex-1" contentClass="pb-5">
           <Each of={visible()} key={(p) => String(p.index)}>

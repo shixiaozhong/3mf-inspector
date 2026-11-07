@@ -8,6 +8,7 @@ import chevronUpIcon from "./icons/chevron-up.svg";
 import closeIcon from "./icons/close.svg";
 import collapseAllIcon from "./icons/collapse-all.svg";
 import expandAllIcon from "./icons/expand-all.svg";
+import { t } from "./i18n";
 import type { Entry } from "./types";
 
 /** An image of the archive, on the thumbnails' light ground once it shows (a black model stays
@@ -22,7 +23,7 @@ function ImagePreview(props: { path: string; entry: string }) {
       class="flex-1 items-center justify-center p-4 bg-muted"
       style={{ backgroundColor: src() ? token("thumbnail") : undefined }}
     >
-      <If when={src()} else={<Text class="text-sm text-muted-foreground">{src.error() ? `Cannot show image: ${src.error()}` : "Reading…"}</Text>}>
+      <If when={src()} else={<Text class="text-sm text-muted-foreground">{src.error() ? t().files.cannotShowImage(String(src.error())) : t().files.reading}</Text>}>
         {(s) => <Image src={s()} class="size-full" style={{ objectFit: "contain" }} />}
       </If>
     </View>
@@ -60,17 +61,17 @@ function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext:
   const status = () => {
     const r = props.result;
     if (!props.find.query() || !r) return "";
-    if (r.error) return "Invalid regex";
-    if (r.count === 0) return "No results";
+    if (r.error) return t().files.invalidRegex;
+    if (r.count === 0) return t().files.noResults;
     const total = r.count >= 10000 ? "10000+" : String(r.count);
-    return r.current == null ? `${total} found` : `${r.current + 1} / ${total}`;
+    return r.current == null ? t().files.found(total) : `${r.current + 1} / ${total}`;
   };
   return (
     <View class="flex-row items-center gap-1.5 px-3 py-1.5 border-b border-border">
       <TextField
         ref={(r) => (input = r)}
         testID="find"
-        placeholder={`Find (${keymap.label("mod+f")})`}
+        placeholder={t().files.find(keymap.label("mod+f"))}
         value={props.find.query()}
         onChange={(q) => props.find.query.set(q)}
         onSubmit={() => props.onNext()}
@@ -83,18 +84,18 @@ function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext:
       </Text>
       <ToggleButton
         label="Aa"
-        description="Match case"
+        description={t().files.matchCase}
         selected={props.find.caseSensitive()}
         onPress={() => props.find.caseSensitive.update((v) => !v)}
       />
       <ToggleButton
         label=".*"
-        description="Regular expression"
+        description={t().files.regex}
         selected={props.find.regex()}
         onPress={() => props.find.regex.update((v) => !v)}
       />
-      <IconButton icon={chevronUpIcon} label="Previous match" shortcut={keymap.label("mod+shift+g")} onPress={props.onPrevious} />
-      <IconButton icon={chevronDownIcon} label="Next match" shortcut={keymap.label("mod+g")} onPress={props.onNext} />
+      <IconButton icon={chevronUpIcon} label={t().files.previous} shortcut={keymap.label("mod+shift+g")} onPress={props.onPrevious} />
+      <IconButton icon={chevronDownIcon} label={t().files.next} shortcut={keymap.label("mod+g")} onPress={props.onNext} />
     </View>
   );
 }
@@ -129,14 +130,14 @@ function TextPreview(props: { path: string; entry: Entry; find: Find }) {
     <View class="flex-1">
       <If
         when={preview()}
-        else={<Text class="p-4 text-sm text-muted-foreground">{preview.error() ? `Cannot read: ${preview.error()}` : "Reading…"}</Text>}
+        else={<Text class="p-4 text-sm text-muted-foreground">{preview.error() ? t().files.cannotRead(String(preview.error())) : t().files.reading}</Text>}
       >
         {(p) => (
           <If
             when={!p().binary}
             else={
               <View class="flex-1 items-center justify-center p-4">
-                <Text class="text-sm text-muted-foreground">Binary file: preview not supported</Text>
+                <Text class="text-sm text-muted-foreground">{t().files.binary}</Text>
               </View>
             }
           >
@@ -183,7 +184,7 @@ function FilePreview(props: { path: string; entry: Entry; find: Find; onClose: (
           {props.entry.name}
         </Text>
         <Text class="text-xs text-muted-foreground">{formatBytes(props.entry.size)}</Text>
-        <IconButton icon={closeIcon} label="Close preview" onPress={props.onClose} />
+        <IconButton icon={closeIcon} label={t().files.closePreview} onPress={props.onClose} />
       </View>
       <If when={props.entry.kind === "image"} else={<TextPreview path={props.path} entry={props.entry} find={props.find} />}>
         <ImagePreview path={props.path} entry={props.entry.name} />
@@ -307,6 +308,9 @@ const typeColumn = "w-16";
 const sizeColumn = "w-20";
 const compressedColumn = "w-24";
 
+/** What a list cell shows while the row it showed is gone, until the list reuses it. */
+const blankRow: Row = { id: "", label: "", depth: 0 };
+
 const indents = ["ps-3", "ps-7", "ps-11", "ps-15", "ps-19", "ps-23"];
 
 /** A kind of entry in its own color; "other" stays neutral. */
@@ -352,7 +356,7 @@ function FileRow(props: {
                 {row().label}/
               </Text>
               <Text class="text-xs text-muted-foreground">
-                {row().folder?.count} {row().folder?.count === 1 ? "file" : "files"}
+                {t().files.fileCount(row().folder?.count ?? 0)}
               </Text>
             </View>
             <View class={typeColumn} />
@@ -373,7 +377,7 @@ function FileRow(props: {
               {row().label}
             </Text>
             <View class={`${typeColumn} flex-row justify-end`}>
-              <Badge label={e().kind} tone={kindTone(e().kind)} />
+              <Badge label={t().files.kinds[e().kind] ?? e().kind} tone={kindTone(e().kind)} />
             </View>
             <Text class={`${sizeColumn} text-right text-xs text-muted-foreground tabular-nums`}>{formatBytes(e().size)}</Text>
             <If when={!props.compact}>
@@ -468,38 +472,42 @@ export function Files(props: { path: string; entries: Entry[] }) {
         <View class="flex-1">
           <View class="flex-row items-center gap-1 pl-5 pr-3 py-1.5 border-b border-border">
             <Text class="text-xs text-muted-foreground flex-1" style={{ numberOfLines: 1 }}>
-              {props.entries.length} files · {formatBytes(total())} uncompressed{current() ? "" : " · click a file to preview it"}
+              {t().files.summary(props.entries.length, formatBytes(total()), current() !== null)}
             </Text>
             <IconButton
               icon={expandAllIcon}
-              label="Expand all"
+              label={t().files.expandAll}
               disabled={folderIds().length === 0 || allExpanded()}
               onPress={() => expanded.set(new Set(folderIds()))}
             />
-            <IconButton icon={collapseAllIcon} label="Collapse all" disabled={expanded().size === 0} onPress={() => expanded.set(new Set())} />
+            <IconButton icon={collapseAllIcon} label={t().files.collapseAll} disabled={expanded().size === 0} onPress={() => expanded.set(new Set())} />
           </View>
           <View class="flex-row items-center gap-2 ps-3 pe-5 py-1.5 border-b border-border">
             <View class="w-3.5" />
-            <Text class="flex-1 text-xs font-medium text-muted-foreground">Name</Text>
-            <Text class={`${typeColumn} text-right text-xs font-medium text-muted-foreground`}>Type</Text>
-            <Text class={`${sizeColumn} text-right text-xs font-medium text-muted-foreground`}>Size</Text>
+            <Text class="flex-1 text-xs font-medium text-muted-foreground">{t().files.name}</Text>
+            <Text class={`${typeColumn} text-right text-xs font-medium text-muted-foreground`}>{t().files.type}</Text>
+            <Text class={`${sizeColumn} text-right text-xs font-medium text-muted-foreground`}>{t().files.size}</Text>
             <If when={current() === null}>
-              <Text class={`${compressedColumn} text-right text-xs font-medium text-muted-foreground`}>Compressed</Text>
+              <Text class={`${compressedColumn} text-right text-xs font-medium text-muted-foreground`}>{t().files.compressed}</Text>
             </If>
           </View>
           <List ref={(l) => (list = l)} each={rows()} keyExtractor={(r) => r.id} class="flex-1">
-            {(r) => (
-              <FileRow
-                row={r()}
-                expanded={expanded().has(r().id)}
-                previewed={previewed() === r().id}
-                compact={current() !== null}
-                onPress={() => press(r())}
-                onFocus={() => focused.set(r().id)}
-                onBlur={() => focused() === r().id && focused.set(null)}
-                onNode={(node) => onNode(r().id, node)}
-              />
-            )}
+            {(item) => {
+              // A cell can read its row once more after the row is gone (a folder collapsed).
+              const r = () => item() ?? blankRow;
+              return (
+                <FileRow
+                  row={r()}
+                  expanded={expanded().has(r().id)}
+                  previewed={previewed() === r().id}
+                  compact={current() !== null}
+                  onPress={() => press(r())}
+                  onFocus={() => focused.set(r().id)}
+                  onBlur={() => focused() === r().id && focused.set(null)}
+                  onNode={(node) => onNode(r().id, node)}
+                />
+              );
+            }}
           </List>
         </View>
       </ResizablePanel>

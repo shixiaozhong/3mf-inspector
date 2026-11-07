@@ -2,10 +2,9 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Badge, focusRing, hint } from "./controls";
 import { Field, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
+import { issueText, t } from "./i18n";
 import type { Filament, Issue, Kv, Obj, Plate, Report } from "./types";
 
-/** "1 object", "2 objects". */
-const count = (n: number, one: string) => `${formatCount(n)} ${n === 1 ? one : `${one}s`}`;
 
 /** The colors a plate prints with: the sliced filaments when it was sliced, else its
  * objects' filaments from the project's list, each once, in filament order. */
@@ -26,32 +25,32 @@ function PlateCard(props: { path: string; plate: Plate; colors: string[]; onPres
   return (
     <Button
       onPress={props.onPress}
-      tooltip={hint("Show its objects")}
+      tooltip={hint(t().overview.showObjects)}
       class={`rounded-lg border border-border bg-card p-2.5 gap-2 select-none hover:bg-muted ${focusRing}`}
     >
       <If
         when={p().thumbnail}
         else={
           <View class="w-full aspect-square rounded-md bg-muted items-center justify-center">
-            <Text class="text-xs text-muted-foreground">No thumbnail</Text>
+            <Text class="text-xs text-muted-foreground">{t().overview.noThumbnail}</Text>
           </View>
         }
       >
         {(t) => <Thumbnail path={props.path} entry={t()} />}
       </If>
       <View class="flex-row items-center gap-2">
-        <Text class="text-foreground text-sm font-semibold">Plate {p().index}</Text>
+        <Text class="text-foreground text-sm font-semibold">{t().common.plate(p().index)}</Text>
         <If when={p().name}>
           <Text class="text-sm text-muted-foreground flex-1" style={{ numberOfLines: 1 }}>
             {p().name}
           </Text>
         </If>
         <If when={p().locked}>
-          <Badge label="Locked" />
+          <Badge label={t().overview.locked} />
         </If>
       </View>
       <View class="flex-row items-center gap-2">
-        <Text class="text-sm text-muted-foreground">{count(objectCount(p()), "object")}</Text>
+        <Text class="text-sm text-muted-foreground">{t().common.objects(objectCount(p()))}</Text>
         <View class="flex-row gap-1">
           <Each of={props.colors} key="index">{(c) => <Swatch color={c()} />}</Each>
         </View>
@@ -62,13 +61,13 @@ function PlateCard(props: { path: string; plate: Plate; colors: string[]; onPres
             <If when={s().prediction}>{(t) => <Text class="text-sm text-foreground">{formatDuration(t())}</Text>}</If>
             <If when={s().weight}>{(w) => <Text class="text-sm text-foreground tabular-nums">{w().toFixed(1)} g</Text>}</If>
             <If when={s().supportUsed}>
-              <Badge label="Supports" />
+              <Badge label={t().overview.supports} />
             </If>
             <If when={s().outside}>
-              <Badge label="Outside bed" tone="destructive" />
+              <Badge label={t().overview.outsideBed} tone="destructive" />
             </If>
             <If when={s().warnings.length > 0}>
-              <Badge label={count(s().warnings.length, "warning")} tone="warning" />
+              <Badge label={t().overview.warnings(s().warnings.length)} tone="warning" />
             </If>
           </View>
         )}
@@ -104,7 +103,7 @@ function ProjectInfo(props: { metadata: Kv[] }) {
   return (
     <If when={projectInfo(props.metadata).length > 0}>
       <View class="gap-1">
-        <SectionTitle title="Project" />
+        <SectionTitle title={t().overview.project} />
         <View class="grid grid-cols-1 min-[720px]:grid-cols-2 gap-x-10">
           <Each of={projectInfo(props.metadata)}>
             {(kv) => (
@@ -127,7 +126,7 @@ function IssueRow(props: { issue: Issue }) {
   return (
     <View class="flex-row gap-3 py-1 items-start">
       <Text class={`w-4 text-sm ${iconClasses[props.issue.level]}`}>{icons[props.issue.level]}</Text>
-      <Text class="text-foreground text-sm flex-1">{props.issue.message}</Text>
+      <Text class="text-foreground text-sm flex-1">{issueText(props.issue)}</Text>
     </View>
   );
 }
@@ -138,7 +137,7 @@ function Issues(props: { issues: Issue[] }) {
   return (
     <If when={props.issues.length > 0}>
       <View class="gap-1">
-        <SectionTitle title={`Issues (${props.issues.length})`} />
+        <SectionTitle title={t().overview.issues(props.issues.length)} />
         <Each of={props.issues}>{(i) => <IssueRow issue={i()} />}</Each>
       </View>
     </If>
@@ -151,7 +150,7 @@ export function sliceTotals(plates: Plate[]): string | null {
   if (sliced.length === 0) return null;
   const time = sliced.reduce((t, p) => t + (p.slice?.prediction ?? 0), 0);
   const weight = sliced.reduce((w, p) => w + (p.slice?.weight ?? 0), 0);
-  const of = sliced.length === plates.length ? count(plates.length, "plate") : `${sliced.length} of ${count(plates.length, "plate")}`;
+  const of = t().overview.slicedPlates(sliced.length, plates.length);
   return `${of} · ${formatDuration(time)}${weight > 0 ? ` · ${weight.toFixed(1)} g` : ""}`;
 }
 
@@ -167,23 +166,26 @@ export function Overview(props: { report: Report; onShowPlate: (index: number) =
       {/* What prints it, with what, and its slice. */}
       <View class="flex-row flex-wrap gap-x-10 gap-y-6">
         <View class="min-w-80 flex-1 gap-1">
-          <SectionTitle title="Print" />
+          <SectionTitle title={t().overview.print} />
           <If
             when={s().hasProjectSettings}
-            else={<Text class="text-sm text-muted-foreground py-1">No project settings in this file.</Text>}
+            else={<Text class="text-sm text-muted-foreground py-1">{t().overview.noProjectSettings}</Text>}
           >
-            <Field label="Printer" value={s().printer} />
-            <Field label="Printer model" value={s().printerModel} />
-            <Field label="Process" value={s().process} />
-            <Field label="Nozzle" value={s().nozzle} />
-            <Field label="Layer height" value={s().layerHeight} />
+            <Field label={t().overview.printer} value={s().printer} />
+            <Field label={t().overview.printerModel} value={s().printerModel} />
+            <Field label={t().overview.process} value={s().process} />
+            <Field label={t().overview.nozzle} value={s().nozzle} />
+            <Field label={t().overview.layerHeight} value={s().layerHeight} />
           </If>
-          <Field label="Objects" value={`${formatCount(s().objectCount)} · ${formatCount(s().triangleCount)} faces`} />
-          <Field label="Sliced" value={sliceTotals(r().plates) ?? "No"} />
+          <Field
+            label={t().overview.objects}
+            value={t().overview.objectsValue(formatCount(s().objectCount), formatCount(s().triangleCount))}
+          />
+          <Field label={t().overview.sliced} value={sliceTotals(r().plates) ?? t().common.no} />
         </View>
         <View class="min-w-80 flex-1 gap-1">
-          <SectionTitle title={`Filaments (${s().filaments.length})`} />
-          <If when={s().filaments.length > 0} else={<Text class="text-sm text-muted-foreground py-1">No filaments listed.</Text>}>
+          <SectionTitle title={t().overview.filaments(s().filaments.length)} />
+          <If when={s().filaments.length > 0} else={<Text class="text-sm text-muted-foreground py-1">{t().overview.noFilaments}</Text>}>
             <Each of={s().filaments}>
               {(f) => (
                 <View class="flex-row items-center gap-3 py-1">
@@ -202,8 +204,8 @@ export function Overview(props: { report: Report; onShowPlate: (index: number) =
       </View>
 
       <View class="gap-3">
-        <SectionTitle title={`Plates (${r().plates.length})`} />
-        <If when={r().plates.length > 0} else={<Text class="text-sm text-muted-foreground">No plate data: a plain 3MF.</Text>}>
+        <SectionTitle title={t().overview.plates(r().plates.length)} />
+        <If when={r().plates.length > 0} else={<Text class="text-sm text-muted-foreground">{t().overview.noPlates}</Text>}>
           {/* As many columns as fit, each at least 11rem: the row fills the width. */}
           <View class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
             <Each of={r().plates}>

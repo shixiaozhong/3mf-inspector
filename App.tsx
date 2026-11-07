@@ -13,8 +13,10 @@ import { Overview } from "./ui/Overview";
 import { OverviewCompare } from "./ui/OverviewCompare";
 import { loadRecent, RecentFiles, recentMenu, saveRecent, splitPath, withRecent, type RecentActions } from "./ui/Recent";
 import { Settings } from "./ui/Settings";
+import { isLanguageChoice, languageChoice, setLanguageChoice, t, type LanguageChoice } from "./ui/i18n";
 import type { Report } from "./ui/types";
 import chevronDownIcon from "./ui/icons/chevron-down.svg";
+import languageIcon from "./ui/icons/language.svg";
 import monitorIcon from "./ui/icons/monitor.svg";
 import moonIcon from "./ui/icons/moon.svg";
 import sunIcon from "./ui/icons/sun.svg";
@@ -23,11 +25,12 @@ type TabId = "overview" | "objects" | "settings" | "files";
 
 /** How the app looks: the system's appearance, or light or dark whatever the system's. */
 type Appearance = "system" | "light" | "dark";
-const appearances = [
-  { value: "system", label: "System", icon: monitorIcon },
-  { value: "light", label: "Light", icon: sunIcon },
-  { value: "dark", label: "Dark", icon: moonIcon },
-] as const;
+const appearances = () =>
+  [
+    { value: "system", label: t().appearance.system, icon: monitorIcon },
+    { value: "light", label: t().appearance.light, icon: sunIcon },
+    { value: "dark", label: t().appearance.dark, icon: moonIcon },
+  ] as const;
 const isAppearance = (v: string | null): v is Appearance => v === "system" || v === "light" || v === "dark";
 
 function App() {
@@ -54,7 +57,33 @@ function App() {
     })
     .catch(() => {});
   const appearancePicker = () => (
-    <SegmentedControl testID="appearance" options={appearances} value={appearance()} onChange={chooseAppearance} />
+    <SegmentedControl testID="appearance" options={appearances()} value={appearance()} onChange={chooseAppearance} />
+  );
+
+  // The language chosen (the system's unless one is), kept across launches.
+  const chooseLanguage = (value: LanguageChoice) => {
+    setLanguageChoice(value);
+    Storage.setItem("language", value).catch(() => {});
+  };
+  Storage.getItem("language")
+    .then((saved) => {
+      if (isLanguageChoice(saved)) setLanguageChoice(saved);
+    })
+    .catch(() => {});
+  /** The languages, the chosen one checked: each named in itself, the system's in the interface's. */
+  const languageItems = (): MenuItem[] =>
+    (
+      [
+        ["system", t().languages.system],
+        ["en", "English"],
+        ["zh", "中文"],
+      ] as const
+    ).map(([value, label]) => ({ label, checked: languageChoice() === value, onSelect: () => chooseLanguage(value) }));
+  let languageButton: ViewRef | undefined;
+  const languagePicker = () => (
+    <View ref={(r) => (languageButton = r)}>
+      <IconButton icon={languageIcon} label={t().languages.label} onPress={() => showMenuUnder(languageButton, languageItems())} />
+    </View>
   );
 
   // Another project this one is compared with, while it is, and how they differ.
@@ -70,7 +99,7 @@ function App() {
       await recentLoaded;
       setRecent(withRecent(recent(), opened.path));
     } catch (e) {
-      error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+      error.set(t().errors.cannotCompare(e instanceof Error ? e.message : String(e)));
     }
   }
   async function compareWith() {
@@ -79,7 +108,7 @@ function App() {
       const path = await Inspector.pick();
       if (path) await compareAgainst(path);
     } catch (e) {
-      error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+      error.set(t().errors.cannotCompare(e instanceof Error ? e.message : String(e)));
     }
   }
 
@@ -154,7 +183,7 @@ function App() {
    * before. Says so when they are not two. */
   async function openToCompare(paths: string[]) {
     if (paths.length !== 2) {
-      error.set(`Choose two .3mf files to compare, not ${paths.length}.`);
+      error.set(t().errors.chooseTwo(paths.length));
       return;
     }
     const [newer, older] = Inspector.newestFirst(paths);
@@ -180,7 +209,7 @@ function App() {
       try {
         other = await Inspector.pick();
       } catch (e) {
-        error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+        error.set(t().errors.cannotCompare(e instanceof Error ? e.message : String(e)));
         return;
       }
       if (!other) return;
@@ -200,7 +229,7 @@ function App() {
   function gone(path: string): boolean {
     if (Inspector.missing([path]).length === 0) return false;
     missing.set(Inspector.missing(recent()));
-    error.set(`Cannot find ${splitPath(path).name}: it was moved or deleted.`);
+    error.set(t().errors.gone(splitPath(path).name));
     return true;
   }
 
@@ -229,14 +258,14 @@ function App() {
           ],
         },
         {
-          label: "File",
+          label: t().menu.file,
           submenu: [
-            { label: "Open…", shortcut: "mod+o", onSelect: pick },
-            { label: "Open Recent", submenu: recentMenu(recent(), missing(), recentActions, home) },
+            { label: t().menu.open, shortcut: "mod+o", onSelect: pick },
+            { label: t().menu.openRecent, submenu: recentMenu(recent(), missing(), recentActions, home) },
             { type: "separator" },
-            { label: "Compare With…", disabled: !report(), onSelect: compareWith },
+            { label: t().menu.compareWith, disabled: !report(), onSelect: compareWith },
             {
-              label: "Compare With Recent",
+              label: t().menu.compareWithRecent,
               disabled: !report(),
               submenu: recentMenu(comparable(), missing(), compareActions, home),
             },
@@ -245,7 +274,7 @@ function App() {
           ],
         },
         {
-          label: "Edit",
+          label: t().menu.edit,
           submenu: [
             { role: "undo" },
             { role: "redo" },
@@ -256,8 +285,9 @@ function App() {
             { role: "selectAll" },
           ],
         },
+        { label: t().menu.view, submenu: [{ label: t().menu.language, submenu: languageItems() }] },
         {
-          label: "Window",
+          label: t().menu.window,
           submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "toggleFullScreen" }],
         },
       ]),
@@ -273,10 +303,10 @@ function App() {
   }
 
   const tabs = (): [TabId, string][] => [
-    ["overview", "Overview"],
-    ["objects", `Objects (${report()?.objects.length ?? 0})`],
-    ["settings", `Settings (${report()?.settings.length ?? 0})`],
-    ["files", `Files (${report()?.entries.length ?? 0})`],
+    ["overview", t().tabs.overview],
+    ["objects", t().tabs.objects(report()?.objects.length ?? 0)],
+    ["settings", t().tabs.settings(report()?.settings.length ?? 0)],
+    ["files", t().tabs.files(report()?.entries.length ?? 0)],
   ];
 
   return (
@@ -297,18 +327,21 @@ function App() {
         when={report()}
         else={
           <View class="flex-1 items-center justify-center p-8">
-            <View class="absolute top-4 end-5">{appearancePicker()}</View>
+            <View class="absolute top-4 end-5 flex-row items-center gap-2">
+              {languagePicker()}
+              {appearancePicker()}
+            </View>
             <View class="w-md gap-6">
               <View
                 class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
               >
                 <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
-                <Text class="text-muted-foreground">Drop a .3mf project here, or two to compare</Text>
+                <Text class="text-muted-foreground">{t().start.drop}</Text>
                 <View class="items-center gap-2">
-                  <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
-                  <ActionButton label="Compare two files…" variant="ghost" onPress={pickToCompare} />
+                  <ActionButton label={t().start.open} variant="primary" size="lg" onPress={pick} />
+                  <ActionButton label={t().start.compareTwo} variant="ghost" onPress={pickToCompare} />
                 </View>
-                <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
+                <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">{t().start.reading(name())}</Text>}</If>
                 <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
               </View>
               <If when={recent().length > 0}>
@@ -330,32 +363,33 @@ function App() {
               <View class="flex-1 gap-0.5">
                 <Text class="text-foreground text-lg font-semibold" style={{ numberOfLines: 1 }}>{r().fileName}</Text>
                 <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-                  {formatBytes(r().fileSize)} · {r().summary.application || "unknown application"} · {r().path}
+                  {formatBytes(r().fileSize)} · {r().summary.application || t().header.unknownApp} · {r().path}
                 </Text>
                 <If when={!r().summary.orcaFamily}>
                   <Text testID="not-orca" class="text-xs text-info">
-                    Not an Orca-family project: plates, settings and slice results are not read
+                    {t().header.notOrca}
                   </Text>
                 </If>
               </View>
-              <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
+              <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">{t().start.reading(name())}</Text>}</If>
+              {languagePicker()}
               {appearancePicker()}
               <View class="flex-row items-center gap-0.5">
-                <ActionButton label="Compare with…" onPress={compareWith} />
+                <ActionButton label={t().header.compareWith} onPress={compareWith} />
                 <View ref={(r) => (compareRecentButton = r)}>
                   <IconButton
                     icon={chevronDownIcon}
-                    label="Compare With Recent"
+                    label={t().menu.compareWithRecent}
                     onPress={() => showMenuUnder(compareRecentButton, recentMenu(comparable(), missing(), compareActions, home))}
                   />
                 </View>
               </View>
               <View class="flex-row items-center gap-0.5">
-                <ActionButton label="Open 3MF…" onPress={pick} />
+                <ActionButton label={t().header.open} onPress={pick} />
                 <View ref={(r) => (recentButton = r)}>
                   <IconButton
                     icon={chevronDownIcon}
-                    label="Open Recent"
+                    label={t().menu.openRecent}
                     onPress={() => showMenuUnder(recentButton, recentMenu(recent(), missing(), recentActions, home))}
                   />
                 </View>
@@ -368,15 +402,16 @@ function App() {
               {(o) => (
                 <View testID="comparing" class="flex-row items-center gap-3 mx-5 mb-2 rounded-md bg-muted px-3 py-1.5">
                   <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>
-                    Comparing with <Text class="font-semibold">{o().fileName}</Text>
-                    {diff() ? `: ${diffSummary(diff()!)}` : ""}
+                    {t().header.comparingBefore}
+                    <Text class="font-semibold">{o().fileName}</Text>
+                    {t().header.comparingAfter(diff() ? diffSummary(diff()!) : null)}
                   </Text>
-                  <ActionButton label="Stop comparing" size="sm" onPress={() => other.set(null)} />
+                  <ActionButton label={t().header.stopComparing} size="sm" onPress={() => other.set(null)} />
                 </View>
               )}
             </If>
             <If when={dragging()}>
-              <Text class="text-info px-5 pb-2 text-sm">Drop to open</Text>
+              <Text class="text-info px-5 pb-2 text-sm">{t().header.dropToOpen}</Text>
             </If>
             <Tabs class="flex-row gap-1 px-4 border-b border-border">
               <Each of={tabs()} key={(t) => t[0]}>

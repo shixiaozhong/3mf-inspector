@@ -2,6 +2,7 @@
 // the counts the comparison bar and the Overview give. Plates pair by number; objects by name,
 // the n-th of a name here with the n-th there (by id), wherever they are placed.
 import { formatCount, formatDuration, subtypeName } from "./common";
+import { t } from "./i18n";
 import { projectInfo, sliceTotals } from "./Overview";
 import { compareSettings } from "./Settings";
 import type { Filament, Kv, Obj, Part, Plate, Report } from "./types";
@@ -48,8 +49,7 @@ export interface ProjectDiff {
 }
 
 const unset = "—";
-const count = (n: number, one: string) => `${formatCount(n)} ${n === 1 ? one : `${one}s`}`;
-export const plateName = (index: number | null) => (index == null ? "Not on a plate" : `Plate ${index}`);
+export const plateName = (index: number | null) => (index == null ? t().common.notOnPlate : t().common.plate(index));
 
 /** Pairs `here` with `there` by a name: the n-th of a name with the n-th, in id order. */
 function pairByName<T extends { id: number }>(here: T[], there: T[], name: (t: T) => string) {
@@ -79,44 +79,50 @@ function change(out: Change[], label: string, here: string, there: string) {
   if (here !== there) out.push({ label, here: here || unset, there: there || unset });
 }
 
-/** Settings set for an object or part itself, key by key. */
-function compareKvs(out: Change[], prefix: string, here: Kv[], there: Kv[]) {
+/** Settings set for an object or part itself, key by key, each labelled by `label`. */
+function compareKvs(out: Change[], label: (key: string) => string, here: Kv[], there: Kv[]) {
   const keys = [...new Set([...here, ...there].map((kv) => kv.key))].sort();
   for (const key of keys) {
     const value = (list: Kv[]) => list.find((kv) => kv.key === key)?.value ?? "";
-    change(out, `${prefix}${key}`, value(here), value(there));
+    change(out, label(key), value(here), value(there));
   }
 }
 
-const partName = (p: Part) => p.name || `Part ${p.id}`;
-const partKind = (p: Part) => (p.text != null ? "Text" : subtypeName(p.subtype));
+/** What pairs a part with its namesake: its name, or its id when it has none (the same in every
+ * language, so pairing never depends on the interface's). */
+const partKey = (p: Part) => p.name || `#${p.id}`;
+const partName = (p: Part) => p.name || t().common.partNumber(p.id);
+const partKind = (p: Part) => (p.text != null ? t().common.text : subtypeName(p.subtype));
 
 /** How two objects of the same name differ: filament, parts and faces, the settings each sets
  * for itself, and their parts' (paired by name). */
 export function objectChanges(here: Obj, there: Obj): Change[] {
   const out: Change[] = [];
-  change(out, "Filament", here.extruder, there.extruder);
-  change(out, "Parts", String(here.parts.length), String(there.parts.length));
-  change(out, "Faces", formatCount(here.faceCount), formatCount(there.faceCount));
-  compareKvs(out, "", here.overrides, there.overrides);
-  const pairs = pairByName(here.parts, there.parts, partName);
+  const m = t().compare;
+  change(out, m.filament, here.extruder, there.extruder);
+  change(out, m.parts, String(here.parts.length), String(there.parts.length));
+  change(out, m.faces, formatCount(here.faceCount), formatCount(there.faceCount));
+  compareKvs(out, (key) => key, here.overrides, there.overrides);
+  const pairs = pairByName(here.parts, there.parts, partKey);
   const paired = new Set(pairs.values());
   for (const p of here.parts) {
-    const label = `Part “${partName(p)}”`;
+    const name = partName(p);
     const q = pairs.get(p);
     if (!q) {
-      out.push({ label, here: partKind(p), there: unset });
+      out.push({ label: m.part(name), here: partKind(p), there: unset });
       continue;
     }
-    change(out, `${label} kind`, partKind(p), partKind(q));
-    change(out, `${label} filament`, p.extruder, q.extruder);
-    change(out, `${label} faces`, p.faceCount ? formatCount(p.faceCount) : "", q.faceCount ? formatCount(q.faceCount) : "");
-    change(out, `${label} text`, p.text ?? "", q.text ?? "");
-    compareKvs(out, `${label} `, p.overrides, q.overrides);
-    change(out, `${label} repairs`, p.repairs.length ? String(p.repairs.length) : "", q.repairs.length ? String(q.repairs.length) : "");
+    const faces = (part: Part) => (part.faceCount ? formatCount(part.faceCount) : "");
+    const repairs = (part: Part) => (part.repairs.length ? String(part.repairs.length) : "");
+    change(out, m.partKind(name), partKind(p), partKind(q));
+    change(out, m.partFilament(name), p.extruder, q.extruder);
+    change(out, m.partFaces(name), faces(p), faces(q));
+    change(out, m.partText(name), p.text ?? "", q.text ?? "");
+    compareKvs(out, (key) => m.partSetting(name, key), p.overrides, q.overrides);
+    change(out, m.partRepairs(name), repairs(p), repairs(q));
   }
   for (const q of there.parts) {
-    if (!paired.has(q)) out.push({ label: `Part “${partName(q)}”`, here: unset, there: partKind(q) });
+    if (!paired.has(q)) out.push({ label: m.part(partName(q)), here: unset, there: partKind(q) });
   }
   return out;
 }
@@ -124,21 +130,20 @@ export function objectChanges(here: Obj, there: Obj): Change[] {
 /** How two plates of the same number differ, themselves (their objects aside). */
 export function plateChanges(here: Plate, there: Plate): Change[] {
   const out: Change[] = [];
-  change(out, "Name", here.name, there.name);
-  change(out, "Locked", here.locked ? "Yes" : "No", there.locked ? "Yes" : "No");
-  change(out, "Filament map", here.filamentMaps, there.filamentMaps);
+  const m = t().compare;
+  const yes = (v: boolean) => (v ? t().common.yes : t().common.no);
+  change(out, m.name, here.name, there.name);
+  change(out, m.locked, yes(here.locked), yes(there.locked));
+  change(out, m.filamentMap, here.filamentMaps, there.filamentMaps);
   const time = (p: Plate) => (p.slice?.prediction ? formatDuration(p.slice.prediction) : "");
   const weight = (p: Plate) => (p.slice?.weight ? `${p.slice.weight.toFixed(1)} g` : "");
-  change(out, "Print time", time(here), time(there));
-  change(out, "Weight", weight(here), weight(there));
+  change(out, m.printTime, time(here), time(there));
+  change(out, m.weight, weight(here), weight(there));
   return out;
 }
 
 /** An object in a few words: its filament, parts and faces. */
-const describe = (o: Obj, copies: number) =>
-  [copies > 1 ? `×${copies}` : "", o.extruder ? `Filament ${o.extruder}` : "", count(o.parts.length, "part"), count(o.faceCount, "face")]
-    .filter(Boolean)
-    .join(" · ");
+const describe = (o: Obj, copies: number) => t().compare.describe(copies, o.extruder, o.parts.length, o.faceCount);
 
 /** Where each object is placed: plate number (`null`: none) → object id → copies there. */
 function placement(report: Report): Map<number | null, Map<number, number>> {
@@ -161,8 +166,8 @@ function placement(report: Report): Map<number | null, Map<number, number>> {
 /** Where an object is placed, said for the other side of a moved one. */
 function placedOn(where: Map<number | null, Map<number, number>>, id: number): string {
   const plates = [...where].filter(([, copies]) => copies.has(id)).map(([index]) => index);
-  if (plates.every((i) => i == null)) return "Not on a plate";
-  return `On ${plates.map((i) => (i == null ? "no plate" : `Plate ${i}`)).join(", ")}`;
+  if (plates.every((i) => i == null)) return t().common.notOnPlate;
+  return t().compare.onPlates(plates.map((i) => (i == null ? t().compare.noPlate : t().common.plate(i))));
 }
 
 /** A line of the Overview's comparison: a value of each file, `color` a filament's swatch. */
@@ -194,29 +199,30 @@ export function compareOverview(here: Report, there: Report): OverviewSection[] 
   const keys = [...new Set([...ourInfo, ...theirInfo].map((kv) => kv.key))];
   const info = (list: Kv[], key: string) => list.find((kv) => kv.key === key)?.value ?? "";
   const [a, b] = [here.summary, there.summary];
-  const objects = (r: Report) => `${formatCount(r.summary.objectCount)} · ${formatCount(r.summary.triangleCount)} faces`;
+  const o = t().overview;
+  const objects = (r: Report) => o.objectsValue(formatCount(r.summary.objectCount), formatCount(r.summary.triangleCount));
   const filaments = [...new Set([...a.filaments, ...b.filaments].map((f) => f.index))].sort((x, y) => x - y);
   const filament = (r: Report, i: number) => r.summary.filaments.find((f) => f.index === i);
   return [
-    { title: "Project", rows: keys.map((key) => row(key, info(ourInfo, key), info(theirInfo, key), { key: true })) },
+    { title: o.project, rows: keys.map((key) => row(key, info(ourInfo, key), info(theirInfo, key), { key: true })) },
     {
-      title: "Print",
+      title: o.print,
       rows: [
-        row("Printer", a.printer, b.printer),
-        row("Printer model", a.printerModel, b.printerModel),
-        row("Process", a.process, b.process),
-        row("Nozzle", a.nozzle, b.nozzle),
-        row("Layer height", a.layerHeight, b.layerHeight),
-        row("Objects", objects(here), objects(there)),
-        row("Plates", formatCount(here.plates.length), formatCount(there.plates.length)),
-        row("Sliced", sliceTotals(here.plates) ?? "No", sliceTotals(there.plates) ?? "No"),
-        row("Issues", formatCount(here.issues.length), formatCount(there.issues.length)),
+        row(o.printer, a.printer, b.printer),
+        row(o.printerModel, a.printerModel, b.printerModel),
+        row(o.process, a.process, b.process),
+        row(o.nozzle, a.nozzle, b.nozzle),
+        row(o.layerHeight, a.layerHeight, b.layerHeight),
+        row(o.objects, objects(here), objects(there)),
+        row(t().compare.plateCount, formatCount(here.plates.length), formatCount(there.plates.length)),
+        row(o.sliced, sliceTotals(here.plates) ?? t().common.no, sliceTotals(there.plates) ?? t().common.no),
+        row(t().compare.issueCount, formatCount(here.issues.length), formatCount(there.issues.length)),
       ],
     },
     {
-      title: "Filaments",
+      title: t().compare.filaments,
       rows: filaments.map((i) =>
-        row(`Filament ${i}`, filamentText(filament(here, i)), filamentText(filament(there, i)), {
+        row(t().common.filament(String(i)), filamentText(filament(here, i)), filamentText(filament(there, i)), {
           hereColor: filament(here, i)?.color,
           thereColor: filament(there, i)?.color,
         }),
@@ -228,14 +234,7 @@ export function compareOverview(here: Report, there: Report): OverviewSection[] 
 /** What differs, in a few words: "2 plates, 1 object and 12 settings differ". */
 export function diffSummary(d: ProjectDiff): string {
   const objects = d.objects.changed + d.objects.moved + d.objects.onlyHere + d.objects.onlyThere;
-  const parts = [
-    d.platesDiffering > 0 ? count(d.platesDiffering, "plate") : "",
-    objects > 0 ? count(objects, "object") : "",
-    d.settings > 0 ? count(d.settings, "setting") : "",
-  ].filter(Boolean);
-  if (parts.length === 0) return "no differences";
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `${list} ${parts.length === 1 && list.startsWith("1 ") ? "differs" : "differ"}`;
+  return t().compare.summary(d.platesDiffering, objects, d.settings);
 }
 
 /** `here` beside `there`: their plates by number, each with its objects; and the counts. */
@@ -271,7 +270,7 @@ export function compareProjects(here: Report, there: Report): ProjectDiff {
         continue;
       }
       shown.add(partner.id);
-      change(changes, "Copies", String(copies), String(theirCopies));
+      change(changes, t().compare.copies, String(copies), String(theirCopies));
       const status = changes.length > 0 ? "changed" : "same";
       objects.push({ key, name: o.name, status, here: describe(o, copies), there: describe(partner, theirCopies), changes });
     }

@@ -1,5 +1,6 @@
 import { Image, resource, Text, token, View } from "nsh";
 import { Inspector } from "3mf-inspector/native";
+import { t } from "./i18n";
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -14,19 +15,11 @@ export function formatCount(n: number): string {
 export function formatDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m ${Math.round(seconds % 60)}s`;
+  return t().common.duration(h, m, Math.round(seconds % 60));
 }
 
-const subtypeNames: Record<string, string> = {
-  normal_part: "Part",
-  negative_part: "Negative",
-  modifier_part: "Modifier",
-  support_blocker: "Support blocker",
-  support_enforcer: "Support enforcer",
-};
-
 export function subtypeName(subtype: string): string {
-  return subtypeNames[subtype] ?? subtype;
+  return t().common.subtypes[subtype] ?? subtype;
 }
 
 /** A filament color swatch: the color is the file's data, not the theme's. Its ring is the
@@ -73,7 +66,7 @@ export function Thumbnail(props: { path: string; entry: string }) {
       class="w-full aspect-square rounded-md items-center justify-center overflow-hidden"
       style={{ backgroundColor: token("thumbnail") }}
     >
-      <If when={src()} else={<Text class="text-xs text-muted-foreground">{src.error() ? "No image" : "…"}</Text>}>
+      <If when={src()} else={<Text class="text-xs text-muted-foreground">{src.error() ? t().common.noImage : "…"}</Text>}>
         {(s) => <Image src={s()} class="size-full object-contain" />}
       </If>
     </View>

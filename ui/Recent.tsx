@@ -5,6 +5,7 @@ import { Button } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { ActionButton, focusRingInset, IconButton } from "./controls";
 import closeIcon from "./icons/close.svg";
+import { t } from "./i18n";
 
 /** How many recent files are kept. */
 export const recentLimit = 10;
@@ -64,7 +65,7 @@ export function recentMenu(paths: readonly string[], missing: readonly string[],
   return [
     ...recentItems(paths, missing, actions.onOpen, home),
     { type: "separator" },
-    { label: "Clear Menu", disabled: paths.length === 0, onSelect: actions.onClear },
+    { label: t().menu.clearMenu, disabled: paths.length === 0, onSelect: actions.onClear },
   ];
 }
 
@@ -80,18 +81,18 @@ export function recentFileMenu(
   const gone = missing.includes(path);
   const others = paths.filter((p) => p !== path);
   return [
-    { label: "Open", disabled: gone, onSelect: () => actions.onOpen(path) },
+    { label: t().recent.open, disabled: gone, onSelect: () => actions.onOpen(path) },
     {
-      label: "Compare With",
+      label: t().recent.compareWith,
       disabled: gone,
       submenu: [
         ...recentItems(others, missing, (against) => actions.onCompare(path, against), home),
         others.length > 0 && { type: "separator" },
-        { label: "Other File…", onSelect: () => actions.onCompare(path, null) },
+        { label: t().recent.otherFile, onSelect: () => actions.onCompare(path, null) },
       ],
     },
     { type: "separator" },
-    { label: "Remove from Recent", onSelect: () => actions.onRemove(path) },
+    { label: t().recent.remove, onSelect: () => actions.onRemove(path) },
   ];
 }
 
@@ -109,8 +110,8 @@ export function RecentFiles(
   return (
     <View testID="recent" class="gap-1">
       <View class="flex-row items-center justify-between ps-2">
-        <Text class="text-sm font-medium text-muted-foreground">Recent</Text>
-        <ActionButton label="Clear" variant="ghost" size="sm" onPress={props.onClear} />
+        <Text class="text-sm font-medium text-muted-foreground">{t().recent.title}</Text>
+        <ActionButton label={t().recent.clear} variant="ghost" size="sm" onPress={props.onClear} />
       </View>
       <Each of={props.paths} key={(p) => p}>
         {(path) => {
@@ -130,10 +131,10 @@ export function RecentFiles(
                   {parts().name}
                 </Text>
                 <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-                  {missing() ? `Not found · ${parts().folder}` : parts().folder}
+                  {missing() ? t().recent.notFound(parts().folder) : parts().folder}
                 </Text>
               </Button>
-              <IconButton icon={closeIcon} label="Remove from Recent" onPress={() => props.onRemove(path())} reveal />
+              <IconButton icon={closeIcon} label={t().recent.remove} onPress={() => props.onRemove(path())} reveal />
             </View>
           );
         }}

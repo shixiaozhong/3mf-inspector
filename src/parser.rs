@@ -198,9 +198,13 @@ pub enum Level {
     Info,
 }
 
+/// A problem found in the project: what kind (`code`) and the values its sentence names
+/// (`params`), for the UI to say in its language; `message` says it in English (the JSON report).
 #[derive(Debug, Serialize, Clone)]
 pub struct Issue {
     pub level: Level,
+    pub code: &'static str,
+    pub params: BTreeMap<&'static str, String>,
     pub message: String,
 }
 
@@ -251,7 +255,11 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
     let names: HashSet<String> = report.entries.iter().map(|e| e.name.clone()).collect();
     for required in ["[Content_Types].xml", "_rels/.rels", MODEL_FILE] {
         if !names.contains(required) {
-            issues.push(error(format!("Required file {required} is missing")));
+            issues.push(error(
+                "missingFile",
+                [("file", required.into())],
+                format!("Required file {required} is missing"),
+            ));
         }
     }
 
@@ -262,8 +270,13 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
                 let target = target.trim_start_matches('/');
                 if !names.contains(target) {
                     let message = format!("{rels} points to {target}, which is not in the archive");
+                    let params = [("rels", rels.into()), ("target", target.into())];
                     // A missing thumbnail loses a picture; a missing model loses the project.
-                    issues.push(if entry_kind(target) == "image" { warning(message) } else { error(message) });
+                    issues.push(if entry_kind(target) == "image" {
+                        warning("relTargetMissing", params, message)
+                    } else {
+                        error("relTargetMissing", params, message)
+                    });
                 }
             }
         }
@@ -296,11 +309,19 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
                 map
             }
             Ok(_) => {
-                issues.push(error(format!("{PROJECT_SETTINGS} is not a JSON object")));
+                issues.push(error(
+                    "notJsonObject",
+                    [("file", PROJECT_SETTINGS.into())],
+                    format!("{PROJECT_SETTINGS} is not a JSON object"),
+                ));
                 Default::default()
             }
             Err(e) => {
-                issues.push(error(format!("{PROJECT_SETTINGS} is not valid JSON: {e}")));
+                issues.push(error(
+                    "invalidJson",
+                    [("file", PROJECT_SETTINGS.into()), ("error", e.to_string())],
+                    format!("{PROJECT_SETTINGS} is not valid JSON: {e}"),
+                ));
                 Default::default()
             }
         },
@@ -308,6 +329,8 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
             // Outside the family, `check_consistency` says what is not read.
             if report.summary.orca_family {
                 issues.push(info(
+                    "geometryOnly",
+                    [],
                     "No project settings: a geometry-only 3MF, the slicer applies the current presets".into(),
                 ));
             }
@@ -321,7 +344,7 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
         let text = lenient_xml(&text);
         match roxmltree::Document::parse(&text) {
             Ok(doc) => read_model_settings(&doc, &mut report),
-            Err(e) => issues.push(error(format!("{MODEL_SETTINGS} is not valid XML: {e}"))),
+            Err(e) => issues.push(invalid_xml(MODEL_SETTINGS, e.to_string())),
         }
     }
     complete_objects(&mut report, &model, &mut issues);
@@ -331,7 +354,7 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
         let text = lenient_xml(&text);
         match roxmltree::Document::parse(&text) {
             Ok(doc) => read_slice_info(&doc, &mut report),
-            Err(e) => issues.push(error(format!("{SLICE_INFO} is not valid XML: {e}"))),
+            Err(e) => issues.push(invalid_xml(SLICE_INFO, e.to_string())),
         }
     }
 
@@ -341,7 +364,12 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
         match plate.thumbnail.take() {
             Some(t) if names.contains(&t) => plate.thumbnail = Some(t),
             Some(t) => {
-                issues.push(warning(format!("Plate {} names thumbnail {t}, which is not in the archive", plate.index)))
+                let message = format!("Plate {} names thumbnail {t}, which is not in the archive", plate.index);
+                issues.push(warning(
+                    "plateThumbnailMissing",
+                    [("plate", plate.index.to_string()), ("file", t)],
+                    message,
+                ))
             }
             None => {}
         }
@@ -581,7 +609,11 @@ fn read_text<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, issues: &mut V
     match entry.read_to_string(&mut text) {
         Ok(_) => Some(text),
         Err(e) => {
-            issues.push(error(format!("Cannot read {name}: {e}")));
+            issues.push(error(
+                "cannotRead",
+                [("file", name.into()), ("error", e.to_string())],
+                format!("Cannot read {name}: {e}"),
+            ));
             None
         }
     }
@@ -652,7 +684,11 @@ fn read_model<R: Read + Seek>(zip: &mut ZipArchive<R>, names: &HashSet<String>, 
     sub_files.dedup();
     for file in &sub_files {
         if !names.contains(file) {
-            issues.push(error(format!("A component points to {file}, which is not in the archive")));
+            issues.push(error(
+                "componentMissing",
+                [("file", file.to_string())],
+                format!("A component points to {file}, which is not in the archive"),
+            ));
             continue;
         }
         for (id, n) in count_triangles(zip, file, issues) {
@@ -728,7 +764,7 @@ fn read_main_model<R: Read + Seek>(zip: &mut ZipArchive<R>, issues: &mut Vec<Iss
             },
             Ok(Event::Eof) => break,
             Err(e) => {
-                issues.push(error(format!("{MODEL_FILE} is not valid XML at byte {}: {e}", reader.error_position())));
+                issues.push(invalid_xml(MODEL_FILE, format!("byte {}: {e}", reader.error_position())));
                 break;
             }
             _ => {}
@@ -755,7 +791,7 @@ fn count_triangles<R: Read + Seek>(zip: &mut ZipArchive<R>, file: &str, issues: 
             },
             Ok(Event::Eof) => break,
             Err(e) => {
-                issues.push(error(format!("{file} is not valid XML: {e}")));
+                issues.push(invalid_xml(file, e.to_string()));
                 break;
             }
             _ => {}
@@ -807,7 +843,8 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
         let max = lens.iter().map(|(_, n)| *n).max().unwrap_or(0);
         if lens.iter().any(|(_, n)| *n != max) {
             let detail = lens.iter().map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join(", ");
-            issues.push(warning(format!("Filament lists have different lengths ({detail})")));
+            let message = format!("Filament lists have different lengths ({detail})");
+            issues.push(warning("filamentListLengths", [("detail", detail)], message));
         }
         s.filaments = (0..max)
             .map(|i| Filament {
@@ -860,10 +897,10 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
             || key == "inherits"
     };
     for (key, sources) in changed.into_iter().filter(|(k, _)| !left_out(k)) {
-        issues.push(info(format!(
-            "different_settings_to_system lists {key} ({}) but project_settings has no such key",
-            sources.join(", ")
-        )));
+        let sources = sources.join(", ");
+        let message =
+            format!("different_settings_to_system lists {key} ({sources}) but project_settings has no such key");
+        issues.push(info("changedKeyMissing", [("key", key), ("sources", sources)], message));
     }
 }
 
@@ -1016,10 +1053,11 @@ fn complete_objects(report: &mut Report, model: &ModelInfo, issues: &mut Vec<Iss
                     obj.name = mo.name.clone();
                 }
             }
-            None if !model.objects.is_empty() => issues.push(error(format!(
-                "Object {} \"{}\" in model_settings.config is not in 3D/3dmodel.model",
-                obj.id, obj.name
-            ))),
+            None if !model.objects.is_empty() => issues.push(error(
+                "objectNotInModel",
+                [("id", obj.id.to_string()), ("object", obj.name.clone())],
+                format!("Object {} \"{}\" in model_settings.config is not in 3D/3dmodel.model", obj.id, obj.name),
+            )),
             None => {}
         }
         if obj.name.is_empty() {
@@ -1035,7 +1073,11 @@ fn complete_objects(report: &mut Report, model: &ModelInfo, issues: &mut Vec<Iss
 
     for item in &model.build_items {
         if !model.objects.contains_key(item) {
-            issues.push(error(format!("Build item points to object {item}, which is not defined")));
+            issues.push(error(
+                "buildItemMissing",
+                [("id", item.to_string())],
+                format!("Build item points to object {item}, which is not defined"),
+            ));
         }
     }
 
@@ -1044,10 +1086,11 @@ fn complete_objects(report: &mut Report, model: &ModelInfo, issues: &mut Vec<Iss
         for inst in &mut plate.instances {
             match names.get(&inst.object_id) {
                 Some(n) => inst.object_name = n.clone(),
-                None => issues.push(error(format!(
-                    "Plate {} has an instance of object {}, which does not exist",
-                    plate.index, inst.object_id
-                ))),
+                None => issues.push(error(
+                    "plateObjectMissing",
+                    [("plate", plate.index.to_string()), ("id", inst.object_id.to_string())],
+                    format!("Plate {} has an instance of object {}, which does not exist", plate.index, inst.object_id),
+                )),
             }
         }
     }
@@ -1109,24 +1152,24 @@ fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
     let app = report.summary.application.clone();
     if !report.summary.orca_family {
         let by = if app.is_empty() { "an unnamed application".to_owned() } else { app.clone() };
-        issues.push(info(format!(
-            "Written by {by}, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"
-        )));
+        issues.push(info(
+            "notOrcaFamily",
+            [("app", app.clone())],
+            format!(
+                "Written by {by}, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"
+            ),
+        ));
     } else if !app.is_empty() && !app.starts_with("Snapmaker_Orca") {
-        issues.push(info(format!("Written by {app}, not Snapmaker Orca: settings may be converted on load")));
+        let message = format!("Written by {app}, not Snapmaker Orca: settings may be converted on load");
+        issues.push(info("notSnapmakerOrca", [("app", app.clone())], message));
     }
 
     for obj in &report.objects {
         if filaments > 0 {
-            check_extruder(&obj.extruder, filaments, &format!("Object \"{}\"", obj.name), issues);
+            check_extruder(&obj.extruder, filaments, &obj.name, None, issues);
             for part in &obj.parts {
                 if let Some(kv) = part.overrides.iter().find(|kv| kv.key == "extruder") {
-                    check_extruder(
-                        &kv.value,
-                        filaments,
-                        &format!("Part \"{}\" of \"{}\"", part.name, obj.name),
-                        issues,
-                    );
+                    check_extruder(&kv.value, filaments, &obj.name, Some(&part.name), issues);
                 }
             }
         }
@@ -1134,51 +1177,93 @@ fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
             if !part.repairs.is_empty() {
                 let detail =
                     part.repairs.iter().map(|kv| format!("{} {}", kv.value, kv.key)).collect::<Vec<_>>().join(", ");
-                issues.push(warning(format!("Part \"{}\" of \"{}\" was repaired: {detail}", part.name, obj.name)));
+                let message = format!("Part \"{}\" of \"{}\" was repaired: {detail}", part.name, obj.name);
+                let params = [("part", part.name.clone()), ("object", obj.name.clone()), ("detail", detail)];
+                issues.push(warning("partRepaired", params, message));
             }
         }
         if !report.plates.is_empty() && obj.plates.is_empty() {
-            issues.push(info(format!("Object \"{}\" is not on any plate", obj.name)));
+            let message = format!("Object \"{}\" is not on any plate", obj.name);
+            issues.push(info("objectOffPlate", [("object", obj.name.clone())], message));
         }
     }
 
     for plate in &report.plates {
         if plate.instances.is_empty() && plate.slice.is_none() {
-            issues.push(info(format!("Plate {} is empty", plate.index)));
+            issues.push(info(
+                "plateEmpty",
+                [("plate", plate.index.to_string())],
+                format!("Plate {} is empty", plate.index),
+            ));
         }
         if filaments > 0 && !plate.filament_maps.is_empty() {
             let n = plate.filament_maps.split_whitespace().count();
             if n < filaments {
-                issues.push(warning(format!("Plate {} maps {n} filaments, the project has {filaments}", plate.index)));
+                let message = format!("Plate {} maps {n} filaments, the project has {filaments}", plate.index);
+                let params =
+                    [("plate", plate.index.to_string()), ("mapped", n.to_string()), ("count", filaments.to_string())];
+                issues.push(warning("plateFilamentMap", params, message));
             }
         }
         if let Some(slice) = &plate.slice {
             if slice.outside {
-                issues.push(error(format!("Plate {}: toolpaths go outside the bed", plate.index)));
+                let message = format!("Plate {}: toolpaths go outside the bed", plate.index);
+                issues.push(error("plateOutsideBed", [("plate", plate.index.to_string())], message));
             }
             for w in &slice.warnings {
-                issues.push(warning(format!("Plate {} slicing warning: {w}", plate.index)));
+                let message = format!("Plate {} slicing warning: {w}", plate.index);
+                issues.push(warning(
+                    "sliceWarning",
+                    [("plate", plate.index.to_string()), ("warning", w.clone())],
+                    message,
+                ));
             }
         }
     }
 }
 
-fn check_extruder(value: &str, filaments: usize, what: &str, issues: &mut Vec<Issue>) {
+/// An object's filament (`part` none) or a part's own, when it is past the project's last.
+fn check_extruder(value: &str, filaments: usize, object: &str, part: Option<&str>, issues: &mut Vec<Issue>) {
     if let Ok(n) = value.parse::<usize>()
         && n > filaments
     {
-        issues.push(error(format!("{what} uses filament {n}, the project has {filaments}")));
+        let (filament, count) = (n.to_string(), filaments.to_string());
+        issues.push(match part {
+            None => error(
+                "objectFilamentOutOfRange",
+                [("object", object.into()), ("filament", filament), ("count", count)],
+                format!("Object \"{object}\" uses filament {n}, the project has {filaments}"),
+            ),
+            Some(part) => error(
+                "partFilamentOutOfRange",
+                [("part", part.into()), ("object", object.into()), ("filament", filament), ("count", count)],
+                format!("Part \"{part}\" of \"{object}\" uses filament {n}, the project has {filaments}"),
+            ),
+        });
     }
 }
 
-fn error(message: String) -> Issue {
-    Issue { level: Level::Error, message }
+fn invalid_xml(file: &str, detail: String) -> Issue {
+    let message = format!("{file} is not valid XML: {detail}");
+    error("invalidXml", [("file", file.into()), ("error", detail)], message)
 }
-fn warning(message: String) -> Issue {
-    Issue { level: Level::Warning, message }
+
+fn issue<const N: usize>(
+    level: Level,
+    code: &'static str,
+    params: [(&'static str, String); N],
+    message: String,
+) -> Issue {
+    Issue { level, code, params: params.into_iter().collect(), message }
 }
-fn info(message: String) -> Issue {
-    Issue { level: Level::Info, message }
+fn error<const N: usize>(code: &'static str, params: [(&'static str, String); N], message: String) -> Issue {
+    issue(Level::Error, code, params, message)
+}
+fn warning<const N: usize>(code: &'static str, params: [(&'static str, String); N], message: String) -> Issue {
+    issue(Level::Warning, code, params, message)
+}
+fn info<const N: usize>(code: &'static str, params: [(&'static str, String); N], message: String) -> Issue {
+    issue(Level::Info, code, params, message)
 }
 
 #[cfg(test)]
@@ -1326,6 +1411,40 @@ mod tests {
             messages,
             ["different_settings_to_system lists wall_loops (process) but project_settings has no such key"]
         );
+    }
+
+    #[test]
+    fn issue_codes_are_in_both_languages() {
+        // Every code an issue is made with, here, and the interface's sentences for them (ui/messages.ts).
+        let source = include_str!("parser.rs");
+        let messages = include_str!("../ui/messages.ts");
+        let mut codes: Vec<&str> = ["error(", "warning(", "info("]
+            .iter()
+            .flat_map(|call| source.match_indices(call).map(move |(at, _)| &source[at + call.len()..]))
+            .filter_map(|rest| rest.trim_start().strip_prefix('"')?.split('"').next())
+            .filter(|code| !code.is_empty() && code.chars().all(|c| c.is_ascii_alphanumeric()))
+            .collect();
+        codes.push("invalidXml");
+        codes.sort();
+        codes.dedup();
+        assert!(codes.len() >= 20, "codes found: {codes:?}");
+        // The `issues` of each language: from `  issues: {` to its closing `  },`.
+        let sections: Vec<&str> = messages
+            .match_indices("\n  issues: {")
+            .map(|(at, _)| {
+                let rest = &messages[at + 1..];
+                &rest[..rest.find("\n  },").unwrap_or(rest.len())]
+            })
+            .collect();
+        assert_eq!(sections.len(), 2, "English and Chinese");
+        for code in codes {
+            for section in &sections {
+                assert!(
+                    section.contains(&format!("\n    {code}: (")),
+                    "{code} is said in both languages in ui/messages.ts"
+                );
+            }
+        }
     }
 
     #[test]
