@@ -16,8 +16,15 @@ Built with [nsh](https://nsh.dev): the UI is TSX (`App.tsx`, `ui/`) and the pars
 ```sh
 nsh run                                   # then drop a .3mf on the window, or press "Open 3MF…" (⌘O)
 INSPECT_3MF=/path/to/project.3mf nsh run  # open a file at launch (a .3mf argument works too)
+INSPECT_3MF=a.3mf INSPECT_3MF_COMPARE=b.3mf nsh run   # open a.3mf compared with b.3mf (or two .3mf arguments)
 cargo run --release --example inspect -- project.3mf   # the same report as JSON, no UI
 ```
+
+**Compare with…** puts another 3MF beside the open one, in every tab until Stop comparing: the
+Overview counts the plates, objects and settings that differ and puts both files' project metadata, print
+and filaments side by side, what differs outlined; the Objects tab pairs plates by number and objects by name, and lists what differs (a plate's name, lock,
+filament map and slice; an object's filament, parts, faces, copies and own settings, its parts' too,
+or that it is on another plate or in one file only); the Settings tab compares key by key.
 
 The last ten projects opened are listed on the start screen, under the ▾ beside "Open 3MF…" and in
 File › Open Recent; one moved or deleted since shows as not found.
@@ -35,9 +42,10 @@ nsh package --target macos
 | `src/parser.rs` | Reads a 3MF into a `Report` (zip + streaming XML: a 36 MB model parses in ~0.4 s) and runs the health checks. No UI code. |
 | `src/lib.rs` | The `Inspector` module TSX imports: `pick()`, `open(path)`, `preview(path, entry)`, `image(path, entry)`, `launchPath()` |
 | `ui/types.ts` | The report's TypeScript shape (keep in sync with `parser.rs`) |
+| `ui/compare.ts`, `ui/OverviewCompare.tsx`, `ui/ObjectsCompare.tsx` | How two projects differ, and the Overview and Objects tabs while comparing |
 | `ui/Recent.tsx` | The recent files: kept in the app's storage, the start screen's list and the menus' items |
 | `ui/controls.tsx` | The app's styled controls (buttons, fields, tabs, badges, tags, highlighted text), from the theme's tokens (`nsh.json`); pages use these |
 | `App.tsx`, `ui/*.tsx` | The window, tabs and views |
-| `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), `cube_changed.3mf` (`cube_lines.3mf` with a `different_settings_to_system`), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |
+| `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), `cube_changed.3mf` (`cube_lines.3mf` with a `different_settings_to_system`), `cube_v2.3mf` (`cube_lines.3mf` with another filament, a setting of its own, a plate name and a second plate, to compare with), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |
 
 The 3MF layout follows `src/libslic3r/Format/bbs_3mf.cpp` in Snapmaker Orca.

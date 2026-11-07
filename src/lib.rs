@@ -39,6 +39,16 @@ impl Inspector {
             .or_else(|| std::env::var("INSPECT_3MF").ok().filter(|p| !p.is_empty()))
     }
 
+    /// The file to compare the launch file with: the second `.3mf` argument,
+    /// else `$INSPECT_3MF_COMPARE`.
+    pub fn launch_compare_path() -> Option<String> {
+        std::env::args()
+            .skip(1)
+            .filter(|a| a.to_ascii_lowercase().ends_with(".3mf"))
+            .nth(1)
+            .or_else(|| std::env::var("INSPECT_3MF_COMPARE").ok().filter(|p| !p.is_empty()))
+    }
+
     /// Those of `paths` (paths or `file:` URLs) that are not files any more:
     /// recent files moved or deleted since.
     pub fn missing(paths: Vec<String>) -> Vec<String> {

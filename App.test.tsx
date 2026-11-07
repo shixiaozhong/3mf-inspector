@@ -1,13 +1,16 @@
 // `nsh test` runs this headless after `cargo test`: drop fixtures on the app
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
+import { Inspector } from "3mf-inspector/native";
+import { compareOverview, compareProjects, diffSummary, objectChanges } from "./ui/compare";
+import { objectsInWords } from "./ui/OverviewCompare";
 import { buildTree, byName, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import { extras, faces, groupByPlate } from "./ui/Objects";
 import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
 import { recentMenu, splitPath, withRecent } from "./ui/Recent";
 import { compareSettings } from "./ui/Settings";
-import type { Entry, Obj, Part, Plate, Setting } from "./ui/types";
+import type { Entry, Obj, Part, Plate, Report, Setting } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
 const desktop = { platform: "macos", width: 1100, height: 800 } as const;
@@ -522,4 +525,80 @@ test("reports a file that is not a 3MF", async () => {
   const app = await open("./App.tsx", desktop);
   await app.dropFiles("3MF Inspector", [local("./Cargo.toml")]);
   await app.waitFor("text:not a 3MF (zip) archive: invalid Zip archive: Could not find EOCD");
+});
+
+const report = async (name: string) => JSON.parse(await Inspector.open(fixturePath(name))) as Report;
+
+test("two projects compare plate by plate, objects by name", async () => {
+  const d = compareProjects(await report("cube_v2.3mf"), await report("cube_lines.3mf"));
+  expect(d.plates.map((p) => [p.index, p.status])).toEqual([[1, "changed"], [2, "onlyHere"]]);
+  expect(d.plates[0].changes).toEqual([{ label: "Name", here: "Main", there: "—" }]);
+  const cube = d.plates[0].objects[0];
+  expect([cube.name, cube.status]).toEqual(["Cube", "changed"]);
+  expect(cube.changes).toEqual([
+    { label: "Filament", here: "2", there: "0" },
+    { label: "layer_height", here: "0.28", there: "—" },
+  ]);
+  expect(d.objects).toEqual({ changed: 1, moved: 0, onlyHere: 0, onlyThere: 0 });
+  expect(diffSummary(d)).toBe("2 plates and 1 object differ");
+});
+
+test("a project compared with itself has no differences", async () => {
+  const d = compareProjects(await report("cube_lines.3mf"), await report("cube_lines.3mf"));
+  expect(d.plates.every((p) => p.status === "same")).toBe(true);
+  expect(diffSummary(d)).toBe("no differences");
+});
+
+test("objects of one name pair in order; one on another plate has moved", () => {
+  const obj = (id: number, name: string, extruder = "1"): Obj => ({
+    id, name, extruder, faceCount: 12, plates: [], instanceCount: 1, overrides: [], parts: [],
+  });
+  const plate = (index: number, ids: number[]): Plate => ({
+    index, name: "", locked: false, thumbnail: null, filamentMaps: "",
+    instances: ids.map((objectId) => ({ objectId, instanceId: 0, objectName: "" })), slice: null,
+  });
+  const project = (objects: Obj[], plates: Plate[]) => ({ objects, plates, settings: [] }) as unknown as Report;
+  const here = project([obj(1, "Leg"), obj(2, "Leg", "2"), obj(3, "Top")], [plate(1, [1, 2]), plate(2, [3])]);
+  const there = project([obj(7, "Leg"), obj(8, "Leg"), obj(9, "Top"), obj(10, "Foot")], [plate(1, [7, 8, 9]), plate(2, [10])]);
+  const d = compareProjects(here, there);
+  const statuses = d.plates.map((p) => p.objects.map((o) => `${o.name}:${o.status}`));
+  expect(statuses).toEqual([
+    ["Leg:same", "Leg:changed", "Top:moved"],
+    ["Top:moved", "Foot:onlyThere"],
+  ]);
+  expect(d.plates[0].objects[2].here).toBe("On Plate 2");
+  expect(d.objects).toEqual({ changed: 1, moved: 1, onlyHere: 0, onlyThere: 1 });
+});
+
+test("parts compare by name: kind, filament, their own settings", () => {
+  const part = (id: number, name: string, extra: Partial<Part> = {}): Part => ({
+    id, name, subtype: "normal_part", faceCount: 0, matrix: "", extruder: "", text: null, overrides: [], repairs: [], ...extra,
+  });
+  const obj = (parts: Part[]): Obj => ({ id: 1, name: "A", extruder: "1", faceCount: 0, plates: [], instanceCount: 1, overrides: [], parts });
+  const changes = objectChanges(
+    obj([part(1, "Body"), part(2, "Mod", { subtype: "modifier_part", overrides: [{ key: "infill", value: "40%" }] })]),
+    obj([part(1, "Body", { extruder: "2" }), part(2, "Mod", { subtype: "modifier_part" }), part(3, "Logo", { text: "Hi" })]),
+  );
+  expect(changes).toEqual([
+    { label: "Parts", here: "2", there: "3" },
+    { label: "Part “Body” filament", here: "—", there: "2" },
+    { label: "Part “Mod” infill", here: "40%", there: "—" },
+    { label: "Part “Logo”", here: "—", there: "Text" },
+  ]);
+});
+
+test("the Overview compares the projects' facts side by side", async () => {
+  const sections = compareOverview(await report("cube_v2.3mf"), await report("pa_pattern.3mf"));
+  expect(sections.map((s) => s.title)).toEqual(["Project", "Print", "Filaments"]);
+  const print = Object.fromEntries(sections[1].rows.map((r) => [r.label, [r.here, r.there]]));
+  expect(print.Plates).toEqual(["2", "1"]);
+  expect(print.Issues[0]).toBe("4");
+  const first = sections[2].rows[0];
+  expect(first.label).toBe("Filament 1");
+  expect(first.hereColor).toBe("#008CB3");
+});
+
+test("the objects' differences in words", () => {
+  expect(objectsInWords({ changed: 1, moved: 0, onlyHere: 2, onlyThere: 0 })).toBe("1 differs · 2 only in this file");
+  expect(objectsInWords({ changed: 0, moved: 0, onlyHere: 0, onlyThere: 0 })).toBe("None differ");
 });

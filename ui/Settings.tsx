@@ -1,5 +1,4 @@
 import { computed, List, signal, Text, token, View, type ListRef } from "nsh";
-import { Inspector } from "3mf-inspector/native";
 import {
   ActionButton,
   hint,
@@ -14,7 +13,7 @@ import {
 } from "./controls";
 import { Swatch } from "./common";
 import searchIcon from "./icons/search.svg";
-import type { Report, Setting, Summary } from "./types";
+import type { Setting, Summary } from "./types";
 
 // The columns' widths, shared by the header and the rows so they line up.
 const keyColumn = "w-80";
@@ -228,7 +227,6 @@ export function SettingsCompare(props: {
   /** This file's name, which the comparison names its column by. */
   hereName: string;
   there: { name: string; settings: Setting[] };
-  onClose: () => void;
 }) {
   const query = signal("");
   const differencesOnly = signal(true);
@@ -252,14 +250,6 @@ export function SettingsCompare(props: {
   const title = "text-xs font-medium text-muted-foreground";
   return (
     <View class="flex-1">
-      {/* Which file is which, said once in words, then by the columns' titles. */}
-      <View class="flex-row items-center gap-3 px-5 pt-3">
-        <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>
-          Comparing settings of <Text class="font-semibold">{props.hereName}</Text> with{" "}
-          <Text class="font-semibold">{props.there.name}</Text>
-        </Text>
-        <ActionButton label="Stop comparing" size="sm" onPress={props.onClose} />
-      </View>
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
         <TextField
           testID="compare-search"
@@ -326,21 +316,13 @@ function noSettings(summary: Summary): string {
   return `${by} keeps its settings in its own format, which is not read. Its files are in the Files tab.`;
 }
 
-export function Settings(props: { settings: Setting[]; summary: Summary; fileName: string }) {
-  // Another file whose settings this one's are compared with, while it is.
-  const other = signal<{ name: string; settings: Setting[] } | null>(null);
-  const compareError = signal<string | null>(null);
-  async function compareWith() {
-    compareError.set(null);
-    try {
-      const path = await Inspector.pick();
-      if (!path) return;
-      const report = JSON.parse(await Inspector.open(path)) as Report;
-      other.set({ name: report.fileName, settings: report.settings });
-    } catch (e) {
-      compareError.set(e instanceof Error ? e.message : String(e));
-    }
-  }
+export function Settings(props: {
+  settings: Setting[];
+  summary: Summary;
+  fileName: string;
+  /** Another file this one is compared with (the window's comparison), while it is. */
+  compare?: { name: string; settings: Setting[] } | null;
+}) {
   const query = signal("");
   const onlyChanged = signal(false);
   // By key: list cells are reused for other settings.
@@ -386,7 +368,7 @@ export function Settings(props: { settings: Setting[]; summary: Summary; fileNam
 
   return (
     <If
-      when={other()}
+      when={props.compare}
       else={
     <View class="flex-1">
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
@@ -403,11 +385,7 @@ export function Settings(props: { settings: Setting[]; summary: Summary; fileNam
           onPress={() => onlyChanged.update((v) => !v)}
         />
         <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
-        <ActionButton label="Compare with…" onPress={compareWith} />
       </View>
-      <If when={compareError()}>
-        {(msg) => <Text class="text-destructive px-5 pt-2 text-sm">Cannot compare: {msg()}</Text>}
-      </If>
       <If when={props.settings.length > 0} else={<Text class="p-5 text-muted-foreground">{noSettings(props.summary)}</Text>}>
         <View class="flex-row gap-4 px-5 py-1.5 border-b border-border">
           <Text class={`${keyColumn} text-xs font-medium text-muted-foreground`}>Key</Text>
@@ -443,7 +421,7 @@ export function Settings(props: { settings: Setting[]; summary: Summary; fileNam
       }
     >
       {(o) => (
-        <SettingsCompare here={props.settings} hereName={props.fileName} there={o()} onClose={() => other.set(null)} />
+        <SettingsCompare here={props.settings} hereName={props.fileName} there={o()} />
       )}
     </If>
   );

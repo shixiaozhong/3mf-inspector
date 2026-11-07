@@ -1,4 +1,4 @@
-import { effect, mount, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
+import { computed, effect, mount, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
 import { isAvailable as isDesktop, Menu } from "nsh/desktop";
 import { homedir } from "os";
 import { Tabs } from "nsh/base";
@@ -6,8 +6,11 @@ import { Inspector } from "3mf-inspector/native";
 import { formatBytes } from "./ui/common";
 import { ActionButton, IconButton, PageTab, SegmentedControl } from "./ui/controls";
 import { Files } from "./ui/Files";
+import { compareOverview, compareProjects, diffSummary } from "./ui/compare";
 import { Objects } from "./ui/Objects";
+import { ObjectsCompare } from "./ui/ObjectsCompare";
 import { Overview } from "./ui/Overview";
+import { OverviewCompare } from "./ui/OverviewCompare";
 import { loadRecent, RecentFiles, recentMenu, saveRecent, splitPath, withRecent, type RecentActions } from "./ui/Recent";
 import { Settings } from "./ui/Settings";
 import type { Report } from "./ui/types";
@@ -54,6 +57,29 @@ function App() {
     <SegmentedControl testID="appearance" options={appearances} value={appearance()} onChange={chooseAppearance} />
   );
 
+  // Another project this one is compared with, while it is, and how they differ.
+  const other = signal<Report | null>(null);
+  const diff = computed(() => {
+    const [r, o] = [report(), other()];
+    return r && o ? compareProjects(r, o) : null;
+  });
+  async function compareAgainst(path: string) {
+    try {
+      other.set(JSON.parse(await Inspector.open(path)) as Report);
+    } catch (e) {
+      error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  async function compareWith() {
+    error.set(null);
+    try {
+      const path = await Inspector.pick();
+      if (path) await compareAgainst(path);
+    } catch (e) {
+      error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   // The projects opened lately, newest first, and those of them not found any more.
   const recent = signal<string[]>([]);
   const missing = signal<string[]>([]);
@@ -86,6 +112,7 @@ function App() {
     try {
       const opened = JSON.parse(await Inspector.open(path)) as Report;
       report.set(opened);
+      other.set(null);
       tab.set("overview");
       await recentLoaded;
       setRecent(withRecent(recent(), opened.path));
@@ -171,7 +198,12 @@ function App() {
   }
 
   const launch = Inspector.launchPath();
-  if (launch) load(launch);
+  if (launch) {
+    const against = Inspector.launchComparePath();
+    load(launch).then(() => {
+      if (against && report()) compareAgainst(against);
+    });
+  }
 
   const tabs = (): [TabId, string][] => [
     ["overview", "Overview"],
@@ -229,6 +261,7 @@ function App() {
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
               {appearancePicker()}
+              <ActionButton label="Compare with…" onPress={compareWith} />
               <View class="flex-row items-center gap-0.5">
                 <ActionButton label="Open 3MF…" onPress={pick} />
                 <View ref={(r) => (recentButton = r)}>
@@ -239,6 +272,17 @@ function App() {
             <If when={error()}>
               {(msg) => <Text class="text-destructive px-5 pb-2 text-sm">{msg()}</Text>}
             </If>
+            <If when={other()}>
+              {(o) => (
+                <View testID="comparing" class="flex-row items-center gap-3 mx-5 mb-2 rounded-md bg-muted px-3 py-1.5">
+                  <Text class="flex-1 text-sm text-foreground" style={{ numberOfLines: 1 }}>
+                    Comparing with <Text class="font-semibold">{o().fileName}</Text>
+                    {diff() ? `: ${diffSummary(diff()!)}` : ""}
+                  </Text>
+                  <ActionButton label="Stop comparing" size="sm" onPress={() => other.set(null)} />
+                </View>
+              )}
+            </If>
             <If when={dragging()}>
               <Text class="text-info px-5 pb-2 text-sm">Drop to open</Text>
             </If>
@@ -248,7 +292,19 @@ function App() {
               </Each>
             </Tabs>
             <View class="flex-1">
-              <If when={tab() === "overview"}>
+              <If when={tab() === "overview" ? diff() : null}>
+                {(d) => (
+                  <OverviewCompare
+                    diff={d()}
+                    sections={compareOverview(r(), other()!)}
+                    hereName={r().fileName}
+                    thereName={other()!.fileName}
+                    onShowObjects={() => tab.set("objects")}
+                    onShowSettings={() => tab.set("settings")}
+                  />
+                )}
+              </If>
+              <If when={tab() === "overview" && !diff()}>
                 <Overview
                   report={r()}
                   onShowPlate={(index) => {
@@ -257,7 +313,10 @@ function App() {
                   }}
                 />
               </If>
-              <If when={tab() === "objects"}>
+              <If when={tab() === "objects" ? diff() : null}>
+                {(d) => <ObjectsCompare plates={d().plates} hereName={r().fileName} thereName={other()?.fileName ?? ""} />}
+              </If>
+              <If when={tab() === "objects" && !diff()}>
                 <Objects
                   objects={r().objects}
                   plates={r().plates}
@@ -267,7 +326,12 @@ function App() {
                 />
               </If>
               <If when={tab() === "settings"}>
-                <Settings settings={r().settings} summary={r().summary} fileName={r().fileName} />
+                <Settings
+                  settings={r().settings}
+                  summary={r().summary}
+                  fileName={r().fileName}
+                  compare={other() ? { name: other()!.fileName, settings: other()!.settings } : null}
+                />
               </If>
               <If when={tab() === "files"}>
                 <Files path={r().path} entries={r().entries} />
