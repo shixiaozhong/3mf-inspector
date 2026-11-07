@@ -39,6 +39,22 @@ test("searches settings", async () => {
   expect(app.texts()).not.toContain("filament_colour");
 });
 
+test("says what is not read from another slicer's project", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("prusa_tetra.3mf")]);
+  await app.waitFor("text:prusa_tetra.3mf");
+  expect(app.texts()).toContain("Not an Orca-family project: plates, settings and slice results are not read");
+  await app.press("Settings (0)");
+  expect(app.texts()).toContain(
+    "PrusaSlicer-2.8.1 keeps its settings in its own format, which is not read. Its files are in the Files tab.",
+  );
+});
+
+test("an Orca-family project has no such note", async () => {
+  const app = await openCube();
+  expect(app.texts()).not.toContain("Not an Orca-family project: plates, settings and slice results are not read");
+});
+
 test("lists issues", async () => {
   const app = await openCube();
   await app.press("Issues (3)");

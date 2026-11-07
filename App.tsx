@@ -91,6 +91,11 @@ function App() {
                 <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
                   {formatBytes(r().fileSize)} · {r().summary.application || "unknown application"} · {r().path}
                 </Text>
+                <If when={!r().summary.orcaFamily}>
+                  <Text testID="not-orca" class="text-xs text-info">
+                    Not an Orca-family project: plates, settings and slice results are not read
+                  </Text>
+                </If>
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
               <ActionButton label="Open 3MF…" onPress={pick} />
@@ -114,7 +119,7 @@ function App() {
                 <Objects objects={r().objects} />
               </If>
               <If when={tab() === "settings"}>
-                <Settings settings={r().settings} />
+                <Settings settings={r().settings} summary={r().summary} />
               </If>
               <If when={tab() === "files"}>
                 <Files path={r().path} entries={r().entries} />

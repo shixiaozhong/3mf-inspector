@@ -1,8 +1,15 @@
 import { computed, List, signal, Text, View } from "nsh";
 import { Badge, TextField, ToggleButton } from "./controls";
-import type { Setting } from "./types";
+import type { Setting, Summary } from "./types";
 
-export function Settings(props: { settings: Setting[] }) {
+/** Why a file shows no settings: none saved, or another slicer's, which are not read. */
+function noSettings(summary: Summary): string {
+  if (summary.orcaFamily) return "This file has no project settings.";
+  const by = summary.application || "This file's application";
+  return `${by} keeps its settings in its own format, which is not read. Its files are in the Files tab.`;
+}
+
+export function Settings(props: { settings: Setting[]; summary: Summary }) {
   const query = signal("");
   const onlyChanged = signal(false);
   const changedCount = computed(() => props.settings.filter((s) => s.changedIn.length > 0).length);
@@ -32,7 +39,7 @@ export function Settings(props: { settings: Setting[] }) {
         />
         <Text class="text-xs text-muted-foreground">{visible().length} shown</Text>
       </View>
-      <If when={props.settings.length > 0} else={<Text class="p-5 text-muted-foreground">This file has no project settings.</Text>}>
+      <If when={props.settings.length > 0} else={<Text class="p-5 text-muted-foreground">{noSettings(props.summary)}</Text>}>
         <List
           each={visible()}
           keyExtractor={(s) => s.key}

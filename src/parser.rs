@@ -18,6 +18,10 @@ const PROJECT_SETTINGS: &str = "Metadata/project_settings.config";
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const SLICE_INFO: &str = "Metadata/slice_info.config";
 
+/// The `Application` prefixes of the Orca family: Snapmaker Orca and the slicers its
+/// 3MF layout comes from (`bbs_3mf.cpp`).
+const ORCA_APPS: &[&str] = &["Snapmaker_Orca", "OrcaSlicer", "BambuStudio"];
+
 /// Part metadata keys that describe the part rather than override a setting.
 const PART_INFO_KEYS: &[&str] = &[
     "name",
@@ -66,6 +70,9 @@ pub struct Summary {
     pub triangle_count: u64,
     pub sliced: bool,
     pub has_project_settings: bool,
+    /// Written by an Orca-family slicer, by its `Application` or its `Metadata/*.config`
+    /// files: only then are plates, settings and slice results read.
+    pub orca_family: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -268,6 +275,8 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
     report.summary.format_version = meta("3mfVersion");
     report.summary.title = meta("Title");
     report.summary.designer = meta("Designer");
+    report.summary.orca_family = ORCA_APPS.iter().any(|a| report.summary.application.starts_with(a))
+        || [PROJECT_SETTINGS, MODEL_SETTINGS, SLICE_INFO].iter().any(|f| names.contains(*f));
 
     // Project settings.
     let project = read_text(&mut zip, PROJECT_SETTINGS, &mut issues);
@@ -287,9 +296,12 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
             }
         },
         None => {
-            issues.push(info(
-                "No project settings: a geometry-only 3MF, the slicer applies the current presets".into(),
-            ));
+            // Outside the family, `check_consistency` says what is not read.
+            if report.summary.orca_family {
+                issues.push(info(
+                    "No project settings: a geometry-only 3MF, the slicer applies the current presets".into(),
+                ));
+            }
             Default::default()
         }
     };
@@ -1021,7 +1033,12 @@ fn read_slice_info(doc: &roxmltree::Document, report: &mut Report) {
 fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
     let filaments = report.summary.filaments.len();
     let app = report.summary.application.clone();
-    if !app.is_empty() && !app.starts_with("Snapmaker_Orca") {
+    if !report.summary.orca_family {
+        let by = if app.is_empty() { "an unnamed application".to_owned() } else { app.clone() };
+        issues.push(info(format!(
+            "Written by {by}, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"
+        )));
+    } else if !app.is_empty() && !app.starts_with("Snapmaker_Orca") {
         issues.push(info(format!("Written by {app}, not Snapmaker Orca: settings may be converted on load")));
     }
 
@@ -1135,6 +1152,20 @@ mod tests {
         assert!(!r.objects.is_empty());
         assert!(r.summary.triangle_count > 0);
         assert!(r.issues.iter().any(|i| i.message.contains("geometry-only")));
+    }
+
+    #[test]
+    fn tells_orca_family_from_other_slicers() {
+        assert!(fixture("cube_lines.3mf").summary.orca_family);
+        assert!(fixture("geometry_only.3mf").summary.orca_family);
+        let r = fixture("prusa_tetra.3mf");
+        assert!(!r.summary.orca_family);
+        assert_eq!(r.summary.triangle_count, 4, "the geometry is still read");
+        let messages: Vec<_> = r.issues.iter().map(|i| i.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            ["Written by PrusaSlicer-2.8.1, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"]
+        );
     }
 
     #[test]

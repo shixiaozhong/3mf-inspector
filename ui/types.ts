@@ -28,6 +28,8 @@ export interface Summary {
   triangleCount: number;
   sliced: boolean;
   hasProjectSettings: boolean;
+  /** Written by Snapmaker Orca, OrcaSlicer or Bambu Studio: plates, settings and slice results are read. */
+  orcaFamily: boolean;
 }
 
 export interface SliceFilament {
