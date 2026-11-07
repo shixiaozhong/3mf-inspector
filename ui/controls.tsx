@@ -89,6 +89,23 @@ export function IconButton(props: {
   );
 }
 
+/** A button with an icon of `ui/icons` and a short `value` beside it, saying what is chosen (a
+ * language): it opens the choices. `label` is what it chooses, its tooltip and what screen readers
+ * say. Bordered and as tall as a `SegmentedControl`, which it sits beside. */
+export function ChoiceButton(props: { icon: ImageAsset; label: string; value: string; onPress: () => void }) {
+  return (
+    <Button
+      onPress={props.onPress}
+      tooltip={hint(props.label)}
+      accessibilityLabel={props.label}
+      class={`flex-row items-center gap-1.5 rounded-md border border-border px-2 py-1.5 select-none hover:bg-muted active:bg-muted ${focusRing}`}
+    >
+      <Image src={props.icon} class="size-4" style={{ tintColor: token("foreground") }} />
+      <Text class="text-xs text-foreground">{props.value}</Text>
+    </Button>
+  );
+}
+
 /** A button that stays pressed while `selected`: a filter or an option of a search.
  * `sm` is a compact option inside a bar (`Aa`), `md` a standalone filter. */
 export function ToggleButton(props: {

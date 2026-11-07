@@ -30,11 +30,12 @@ export function Swatch(props: { color: string }) {
   );
 }
 
-/** A label and a value on one row. */
-export function Field(props: { label: string; value: string }) {
+/** A label and a value on one row; a label that is a key of the file (`isKey`) shows as one,
+ * untranslated. */
+export function Field(props: { label: string; value: string; isKey?: boolean }) {
   return (
-    <View class="flex-row gap-3 py-1">
-      <Text class="w-32 text-sm text-muted-foreground">
+    <View class="flex-row items-baseline gap-3 py-1">
+      <Text class={`w-40 text-muted-foreground ${props.isKey ? "text-xs font-mono" : "text-sm"}`}>
         {props.label}
       </Text>
       <Text class="text-foreground text-sm flex-1">

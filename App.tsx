@@ -4,7 +4,7 @@ import { homedir } from "os";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
 import { formatBytes } from "./ui/common";
-import { ActionButton, IconButton, PageTab, SegmentedControl } from "./ui/controls";
+import { ActionButton, ChoiceButton, IconButton, PageTab, SegmentedControl } from "./ui/controls";
 import { Files } from "./ui/Files";
 import { compareOverview, compareProjects, diffSummary } from "./ui/compare";
 import { Objects } from "./ui/Objects";
@@ -13,7 +13,7 @@ import { Overview } from "./ui/Overview";
 import { OverviewCompare } from "./ui/OverviewCompare";
 import { loadRecent, RecentFiles, recentMenu, saveRecent, splitPath, withRecent, type RecentActions } from "./ui/Recent";
 import { Settings } from "./ui/Settings";
-import { isLanguageChoice, languageChoice, setLanguageChoice, t, type LanguageChoice } from "./ui/i18n";
+import { isLanguageChoice, language, languageChoice, setLanguageChoice, t, type LanguageChoice } from "./ui/i18n";
 import type { Report } from "./ui/types";
 import chevronDownIcon from "./ui/icons/chevron-down.svg";
 import languageIcon from "./ui/icons/language.svg";
@@ -70,19 +70,27 @@ function App() {
       if (isLanguageChoice(saved)) setLanguageChoice(saved);
     })
     .catch(() => {});
+  /** Each language named in itself. */
+  const languageNames = { en: "English", zh: "中文" } as const;
   /** The languages, the chosen one checked: each named in itself, the system's in the interface's. */
   const languageItems = (): MenuItem[] =>
     (
       [
         ["system", t().languages.system],
-        ["en", "English"],
-        ["zh", "中文"],
+        ["en", languageNames.en],
+        ["zh", languageNames.zh],
       ] as const
     ).map(([value, label]) => ({ label, checked: languageChoice() === value, onSelect: () => chooseLanguage(value) }));
   let languageButton: ViewRef | undefined;
   const languagePicker = () => (
     <View ref={(r) => (languageButton = r)}>
-      <IconButton icon={languageIcon} label={t().languages.label} onPress={() => showMenuUnder(languageButton, languageItems())} />
+      {/* The language shown now, the system's too when it follows the system. */}
+      <ChoiceButton
+        icon={languageIcon}
+        label={t().languages.label}
+        value={languageNames[language()]}
+        onPress={() => showMenuUnder(languageButton, languageItems())}
+      />
     </View>
   );
 
@@ -261,7 +269,7 @@ function App() {
           label: t().menu.file,
           submenu: [
             { label: t().menu.open, shortcut: "mod+o", onSelect: pick },
-            { label: t().menu.openRecent, submenu: recentMenu(recent(), missing(), recentActions, home) },
+            { label: t().menu.openRecent, submenu: recentMenu(recent(), missing(), recentActions, home, t().menu.clearMenu) },
             { type: "separator" },
             { label: t().menu.compareWith, disabled: !report(), onSelect: compareWith },
             {
@@ -390,7 +398,9 @@ function App() {
                   <IconButton
                     icon={chevronDownIcon}
                     label={t().menu.openRecent}
-                    onPress={() => showMenuUnder(recentButton, recentMenu(recent(), missing(), recentActions, home))}
+                    onPress={() =>
+                      showMenuUnder(recentButton, recentMenu(recent(), missing(), recentActions, home, t().recent.clearRecent))
+                    }
                   />
                 </View>
               </View>

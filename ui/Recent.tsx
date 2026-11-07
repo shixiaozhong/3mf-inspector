@@ -60,13 +60,22 @@ function recentItems(paths: readonly string[], missing: readonly string[], onSel
   });
 }
 
-/** The recent files as a menu (File › Open Recent, the header's menus), then Clear Menu. */
-export function recentMenu(paths: readonly string[], missing: readonly string[], actions: RecentActions, home?: string): MenuItem[] {
+/** The recent files as a menu (File › Open Recent, the header's menus), a dimmed line when there
+ * are none; then, given its label, the item that empties the list: File › Open Recent's Clear Menu
+ * (macOS's term there), the Open button's Clear Recent. The menus to compare with have none: the
+ * list is the opening's too. */
+export function recentMenu(
+  paths: readonly string[],
+  missing: readonly string[],
+  actions: RecentActions,
+  home?: string,
+  clear?: string,
+): MenuItem[] {
   return [
-    ...recentItems(paths, missing, actions.onOpen, home),
-    { type: "separator" },
-    { label: t().menu.clearMenu, disabled: paths.length === 0, onSelect: actions.onClear },
-  ];
+    ...(paths.length > 0 ? recentItems(paths, missing, actions.onOpen, home) : [{ label: t().recent.none, disabled: true }]),
+    clear != null && { type: "separator" },
+    clear != null && { label: clear, disabled: paths.length === 0, onSelect: actions.onClear },
+  ].filter((item): item is MenuItem => Boolean(item));
 }
 
 /** A recent file's context menu: open it, compare it with another recent file or one chosen

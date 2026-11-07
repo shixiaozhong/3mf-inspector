@@ -59,7 +59,7 @@ test("the recent files: newest first, once, ten at most", () => {
 });
 
 test("the recent menu names a file by its folder too when another has its name", () => {
-  const items = recentMenu(["/x/a.3mf", "/y/a.3mf", "/y/b.3mf"], ["/y/b.3mf"], noActions);
+  const items = recentMenu(["/x/a.3mf", "/y/a.3mf", "/y/b.3mf"], ["/y/b.3mf"], noActions, undefined, "Clear Menu");
   expect(items.map((i) => ("label" in i ? i.label : "-"))).toEqual(["a.3mf — /x", "a.3mf — /y", "b.3mf", "-", "Clear Menu"]);
   expect(items.map((i) => ("disabled" in i ? i.disabled : undefined))).toEqual([false, false, true, undefined, false]);
 });
@@ -102,7 +102,7 @@ test("the header's menu opens a recent file", async () => {
   await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
   await app.waitFor("text:cube.3mf");
   await app.press("label:Open Recent");
-  expect(app.menu()?.map((e) => e.label)).toEqual(["cube.3mf", "bambu_plate.3mf", "Clear Menu"]);
+  expect(app.menu()?.map((e) => e.label)).toEqual(["cube.3mf", "bambu_plate.3mf", "Clear Recent"]);
   await app.chooseMenuItem("bambu_plate.3mf");
   await app.waitFor("text:bambu_plate.3mf");
 });
@@ -626,8 +626,8 @@ test("the header compares with a recent file, which goes first in the recent fil
   await app.press("label:cube.3mf");
   await app.waitFor("text:Plate 1");
   await app.press("label:Compare With Recent");
-  // The open file is not offered.
-  expect(app.menu()?.map((e) => e.label)).toEqual(["cube_v2.3mf", "Clear Menu"]);
+  // The open file is not offered, nor emptying the list: it is the opening's too.
+  expect(app.menu()?.map((e) => e.label)).toEqual(["cube_v2.3mf"]);
   await app.chooseMenuItem("cube_v2.3mf");
   await app.waitFor("text:Stop comparing");
   expect(app.texts()).toContain("Differences");
@@ -685,7 +685,7 @@ test("a Chinese system shows the interface in Chinese", async () => {
   expect(app.texts()).toContain("对比两个文件…");
   await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
   await app.waitFor("text:cube.3mf");
-  for (const text of ["概览", "对象 (1)", "设置 (21)", "文件 (7)", "问题 (3)", "盘 (1)"]) expect(app.texts()).toContain(text);
+  for (const text of ["概览", "对象 (1)", "参数 (21)", "文件 (7)", "问题 (3)", "盘 (1)"]) expect(app.texts()).toContain(text);
   // The parser's issues too, by their codes.
   expect(app.texts()).toContain("盘 1 指定的缩略图 Metadata/plate_1.png 不在归档里");
   // Keys stay the file's.
@@ -694,10 +694,14 @@ test("a Chinese system shows the interface in Chinese", async () => {
 
 test("the language is chosen from its menu and kept", async () => {
   const app = await open("./App.tsx", desktop);
+  expect(app.texts()).toContain("English");
   await app.press("label:Language");
   expect(app.menu()?.map((e) => `${e.label}${e.checked ? " ✓" : ""}`)).toEqual(["System ✓", "English", "中文"]);
+  // The button says the language shown: the system's (English here) until one is chosen.
+  expect(app.texts()).toContain("English");
   await app.chooseMenuItem("中文");
   expect(app.texts()).toContain("打开 3MF…");
+  expect(app.texts()).toContain("中文");
   expect(app.storage()).toMatchObject({ language: "zh" });
   // A saved choice wins over the system's language.
   const again = await open("./App.tsx", { ...desktop, locale: "zh-Hans-CN", storage: { language: "en" } });
@@ -713,4 +717,11 @@ test("issues are said in both languages, English as the parser says it", async (
       expect(say(issue.params)).toBe(issue.message);
     }
   }
+});
+
+test("a menu of recent files with none says so", () => {
+  expect(recentMenu([], [], noActions).map((i) => ("label" in i ? [i.label, i.disabled] : "-"))).toEqual([["No recent files", true]]);
+  expect(recentMenu([], [], noActions, undefined, "Clear Recent").map((i) => ("label" in i ? i.label : "-"))).toEqual([
+    "No recent files", "-", "Clear Recent",
+  ]);
 });

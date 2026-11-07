@@ -171,11 +171,12 @@ export function Overview(props: { report: Report; onShowPlate: (index: number) =
             when={s().hasProjectSettings}
             else={<Text class="text-sm text-muted-foreground py-1">{t().overview.noProjectSettings}</Text>}
           >
-            <Field label={t().overview.printer} value={s().printer} />
-            <Field label={t().overview.printerModel} value={s().printerModel} />
-            <Field label={t().overview.process} value={s().process} />
-            <Field label={t().overview.nozzle} value={s().nozzle} />
-            <Field label={t().overview.layerHeight} value={s().layerHeight} />
+            {/* Read from these keys of project_settings.config: shown by them, as the file has them. */}
+            <Field isKey label="printer_settings_id" value={s().printer} />
+            <Field isKey label="printer_model" value={s().printerModel} />
+            <Field isKey label="print_settings_id" value={s().process} />
+            <Field isKey label="nozzle_diameter" value={s().nozzle} />
+            <Field isKey label="layer_height" value={s().layerHeight} />
           </If>
           <Field
             label={t().overview.objects}

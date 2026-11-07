@@ -208,11 +208,12 @@ export function compareOverview(here: Report, there: Report): OverviewSection[] 
     {
       title: o.print,
       rows: [
-        row(o.printer, a.printer, b.printer),
-        row(o.printerModel, a.printerModel, b.printerModel),
-        row(o.process, a.process, b.process),
-        row(o.nozzle, a.nozzle, b.nozzle),
-        row(o.layerHeight, a.layerHeight, b.layerHeight),
+        // Read from these keys of project_settings.config: labelled by them, untranslated.
+        row("printer_settings_id", a.printer, b.printer, { key: true }),
+        row("printer_model", a.printerModel, b.printerModel, { key: true }),
+        row("print_settings_id", a.process, b.process, { key: true }),
+        row("nozzle_diameter", a.nozzle, b.nozzle, { key: true }),
+        row("layer_height", a.layerHeight, b.layerHeight, { key: true }),
         row(o.objects, objects(here), objects(there)),
         row(t().compare.plateCount, formatCount(here.plates.length), formatCount(there.plates.length)),
         row(o.sliced, sliceTotals(here.plates) ?? t().common.no, sliceTotals(there.plates) ?? t().common.no),
