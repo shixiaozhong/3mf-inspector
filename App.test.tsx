@@ -687,7 +687,7 @@ test("a Chinese system shows the interface in Chinese", async () => {
   await app.waitFor("text:cube.3mf");
   for (const text of ["概览", "对象 (1)", "参数 (21)", "文件 (7)", "问题 (3)", "盘 (1)"]) expect(app.texts()).toContain(text);
   // The parser's issues too, by their codes.
-  expect(app.texts()).toContain("盘 1 指定的缩略图 Metadata/plate_1.png 不在归档里");
+  expect(app.texts()).toContain("盘 1 指定的缩略图 Metadata/plate_1.png 不在 3MF 文件里");
   // Keys stay the file's.
   expect(app.texts()).toContain("Application");
 });
