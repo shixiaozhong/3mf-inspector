@@ -2,13 +2,7 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Badge, focusRing } from "./controls";
 import { Field, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
-import type { Filament, Kv, Obj, Plate, Report } from "./types";
-
-/** The issue banner's colors, by its worst issue (from the theme, as badges take theirs). */
-const bannerTones = {
-  error: { border: "border-destructive", text: "text-destructive", icon: "✖" },
-  warning: { border: "border-warning", text: "text-warning", icon: "⚠" },
-} as const;
+import type { Filament, Issue, Kv, Obj, Plate, Report } from "./types";
 
 /** "1 object", "2 objects". */
 const count = (n: number, one: string) => `${formatCount(n)} ${n === 1 ? one : `${one}s`}`;
@@ -126,6 +120,31 @@ function ProjectInfo(props: { metadata: Kv[] }) {
   );
 }
 
+const icons = { error: "✖", warning: "⚠", info: "ℹ" } as const;
+const iconClasses = { error: "text-destructive", warning: "text-warning", info: "text-info" } as const;
+
+function IssueRow(props: { issue: Issue }) {
+  return (
+    <View class="flex-row gap-3 py-1 items-start">
+      <Text class={`w-4 text-sm ${iconClasses[props.issue.level]}`}>{icons[props.issue.level]}</Text>
+      <Text class="text-foreground text-sm flex-1">{props.issue.message}</Text>
+    </View>
+  );
+}
+
+/** The health checks, first on the page: errors, then warnings, then notes (info), as the
+ * parser orders them, each with its icon. Nothing at all when the file has none. */
+function Issues(props: { issues: Issue[] }) {
+  return (
+    <If when={props.issues.length > 0}>
+      <View class="gap-1">
+        <SectionTitle title={`Issues (${props.issues.length})`} />
+        <Each of={props.issues}>{(i) => <IssueRow issue={i()} />}</Each>
+      </View>
+    </If>
+  );
+}
+
 /** The project's slice: how many plates are sliced, and their time and weight together. */
 export function sliceTotals(plates: Plate[]): string | null {
   const sliced = plates.filter((p) => p.slice && (p.slice.prediction ?? 0) > 0);
@@ -136,28 +155,12 @@ export function sliceTotals(plates: Plate[]): string | null {
   return `${of} · ${formatDuration(time)}${weight > 0 ? ` · ${weight.toFixed(1)} g` : ""}`;
 }
 
-export function Overview(props: { report: Report; onShowIssues: () => void; onShowPlate: (index: number) => void }) {
+export function Overview(props: { report: Report; onShowPlate: (index: number) => void }) {
   const r = () => props.report;
   const s = () => props.report.summary;
-  const counts = () => {
-    const c = { error: 0, warning: 0, info: 0 };
-    for (const i of r().issues) c[i.level]++;
-    return c;
-  };
-  const banner = () => bannerTones[counts().error ? "error" : "warning"];
   return (
     <Scroll class="flex-1" contentClass="p-5 gap-6">
-      <If when={counts().error + counts().warning > 0}>
-        <Button
-          onPress={props.onShowIssues}
-          class={`rounded-lg border p-3 flex-row items-center gap-2 select-none ${banner().border} ${focusRing}`}
-        >
-          <Text class={banner().text}>
-            {banner().icon} {count(counts().error, "error")}, {count(counts().warning, "warning")}
-          </Text>
-          <Text class="text-sm text-muted-foreground">— view the Issues tab</Text>
-        </Button>
-      </If>
+      <Issues issues={r().issues} />
 
       <ProjectInfo metadata={r().metadata} />
 

@@ -3,13 +3,13 @@ import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
 import { formatBytes } from "./ui/common";
 import { ActionButton, PageTab } from "./ui/controls";
-import { Files, Issues } from "./ui/Files";
+import { Files } from "./ui/Files";
 import { Objects } from "./ui/Objects";
 import { Overview } from "./ui/Overview";
 import { Settings } from "./ui/Settings";
 import type { Report } from "./ui/types";
 
-type TabId = "overview" | "objects" | "settings" | "files" | "issues";
+type TabId = "overview" | "objects" | "settings" | "files";
 
 function App() {
   const report = signal<Report | null>(null);
@@ -45,17 +45,11 @@ function App() {
   const launch = Inspector.launchPath();
   if (launch) load(launch);
 
-  const issueLabel = () => {
-    const issues = report()?.issues ?? [];
-    const bad = issues.filter((i) => i.level !== "info").length;
-    return bad ? `Issues (${bad})` : `Issues (${issues.length})`;
-  };
   const tabs = (): [TabId, string][] => [
     ["overview", "Overview"],
     ["objects", `Objects (${report()?.objects.length ?? 0})`],
     ["settings", `Settings (${report()?.settings.length ?? 0})`],
     ["files", `Files (${report()?.entries.length ?? 0})`],
-    ["issues", issueLabel()],
   ];
 
   return (
@@ -117,7 +111,6 @@ function App() {
               <If when={tab() === "overview"}>
                 <Overview
                   report={r()}
-                  onShowIssues={() => tab.set("issues")}
                   onShowPlate={(index) => {
                     plateToShow.set(index);
                     tab.set("objects");
@@ -138,9 +131,6 @@ function App() {
               </If>
               <If when={tab() === "files"}>
                 <Files path={r().path} entries={r().entries} />
-              </If>
-              <If when={tab() === "issues"}>
-                <Issues issues={r().issues} />
               </If>
             </View>
           </View>

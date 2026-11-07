@@ -8,7 +8,7 @@ import chevronUpIcon from "./icons/chevron-up.svg";
 import closeIcon from "./icons/close.svg";
 import collapseAllIcon from "./icons/collapse-all.svg";
 import expandAllIcon from "./icons/expand-all.svg";
-import type { Entry, Issue } from "./types";
+import type { Entry } from "./types";
 
 function ImagePreview(props: { path: string; entry: string }) {
   const src = resource(
@@ -458,22 +458,3 @@ export function Files(props: { path: string; entries: Entry[] }) {
   );
 }
 
-const icons = { error: "✖", warning: "⚠", info: "ℹ" } as const;
-const iconClasses = { error: "text-destructive", warning: "text-warning", info: "text-info" } as const;
-
-export function Issues(props: { issues: Issue[] }) {
-  return (
-    <View class="flex-1">
-      <If when={props.issues.length > 0} else={<Text class="p-5 text-muted-foreground">✓ No issues found.</Text>}>
-        <List each={props.issues} class="flex-1">
-          {(i) => (
-            <View class="flex-row gap-3 px-5 py-2 border-b border-border items-start">
-              <Text class={`w-4 ${iconClasses[i().level]}`}>{icons[i().level]}</Text>
-              <Text class="text-foreground text-sm flex-1">{i().message}</Text>
-            </View>
-          )}
-        </List>
-      </If>
-    </View>
-  );
-}

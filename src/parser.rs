@@ -848,7 +848,16 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
             changed_in: changed.remove(k).unwrap_or_default(),
         })
         .collect();
-    for (key, sources) in changed {
+    // Keys a slicer leaves out of a project on purpose: the printer's connection, and what
+    // belongs to a preset rather than its values (`PresetBundle::full_config` erases them).
+    let left_out = |key: &str| {
+        key.starts_with("print_host")
+            || key.starts_with("printhost_")
+            || key.starts_with("compatible_printers")
+            || key.starts_with("compatible_prints")
+            || key == "inherits"
+    };
+    for (key, sources) in changed.into_iter().filter(|(k, _)| !left_out(k)) {
         issues.push(info(format!(
             "different_settings_to_system lists {key} ({}) but project_settings has no such key",
             sources.join(", ")
@@ -1213,6 +1222,9 @@ mod tests {
         assert!(r.summary.has_project_settings);
         let png = read_entry(Path::new(&r.path),"Metadata/plate_1.png").unwrap();
         assert_eq!(&png[1..4], b"PNG");
+        // Written by Bambu Studio: a note says Snapmaker Orca may convert its settings.
+        assert!(r.issues.iter().any(|i| i.level == Level::Info
+            && i.message == "Written by BambuStudio-01.07.03.04, not Snapmaker Orca: settings may be converted on load"));
     }
 
     #[test]
@@ -1296,6 +1308,18 @@ mod tests {
         // Well-formed XML is left as it is; broken XML still fails.
         assert!(matches!(lenient_xml("<a><b/></a>"), Cow::Borrowed(_)));
         assert!(roxmltree::Document::parse(&lenient_xml("<a><b></a>")).is_err());
+    }
+
+    #[test]
+    fn keys_left_out_of_a_project_on_purpose_are_not_reported_missing() {
+        let settings: serde_json::Map<String, Value> = serde_json::from_str(
+            r#"{"layer_height": "0.2", "different_settings_to_system": ["layer_height;wall_loops", "compatible_printers", "print_host;printhost_apikey"]}"#,
+        )
+        .unwrap();
+        let (mut report, mut issues) = (Report::default(), Vec::new());
+        fill_settings(&mut report, &settings, &mut issues);
+        let messages: Vec<_> = issues.iter().map(|i| i.message.as_str()).collect();
+        assert_eq!(messages, ["different_settings_to_system lists wall_loops (process) but project_settings has no such key"]);
     }
 
     #[test]

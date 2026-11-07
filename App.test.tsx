@@ -269,10 +269,22 @@ test("the Objects tab lists each plate's objects under column headers", async ()
   expect(app.texts()).not.toContain("Not on a plate");
 });
 
-test("lists issues", async () => {
+test("the Overview lists the issues first", async () => {
   const app = await openCube();
-  await app.press("Issues (3)");
+  // The section's title, and no tab of its own.
+  expect(app.count("text:Issues (3)")).toBe(1);
+  expect(app.texts().slice(0, 7)).not.toContain("Issues (3)"); // the header and the four tabs
   expect(app.texts()).toContain("Plate 1 names thumbnail Metadata/plate_1.png, which is not in the archive");
+});
+
+test("notes show with the issues", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("prusa_tetra.3mf")]);
+  await app.waitFor("text:prusa_tetra.3mf");
+  expect(app.texts()).toContain("Issues (1)");
+  expect(app.texts()).toContain(
+    "Written by PrusaSlicer-2.8.1, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read",
+  );
 });
 
 test("previews a file", async () => {
@@ -373,12 +385,6 @@ test("the preview's icon buttons have names", async () => {
   await app.press("label:Regular expression");
   await app.press("label:Close preview");
   await app.waitUntil(() => !app.texts().includes("Aa"));
-});
-
-test("the issue summary opens the Issues tab", async () => {
-  const app = await openCube();
-  await app.press("text:⚠ 0 errors, 3 warnings");
-  await app.waitFor("text:Plate 1 names thumbnail Metadata/plate_1.png, which is not in the archive");
 });
 
 test("the arrow keys move through the file tree", () => {
