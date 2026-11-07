@@ -2,6 +2,7 @@
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
 import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
+import { matchParts } from "./ui/controls";
 import type { Entry } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
@@ -53,6 +54,26 @@ test("says what is not read from another slicer's project", async () => {
 test("an Orca-family project has no such note", async () => {
   const app = await openCube();
   expect(app.texts()).not.toContain("Not an Orca-family project: plates, settings and slice results are not read");
+});
+
+test("cuts a text where it matches a search", () => {
+  const cut = (text: string, query: string) => matchParts(text, query).map((p) => (p.match ? `[${p.text}]` : p.text)).join("");
+  expect(cut("layer_height", "")).toBe("layer_height");
+  expect(cut("layer_height", "  HEIGHT ")).toBe("layer_[height]");
+  expect(cut("first_layer_height", "layer")).toBe("first_[layer]_height");
+  expect(cut("aaaa", "aa")).toBe("[aa][aa]");
+  expect(cut("PLA, PLA", "pla")).toBe("[PLA], [PLA]");
+  expect(cut("0.2", "x")).toBe("0.2");
+});
+
+test("highlights what a settings search matches", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  await app.type("id:search", "height");
+  // Cut into spans around the match, each row still reads as one text.
+  expect(app.texts()).toContain("mixed_color_layer_height_b");
+  expect(app.texts()).toContain("initial_layer_print_height");
+  expect(app.texts()).not.toContain("height");
 });
 
 test("lists issues", async () => {

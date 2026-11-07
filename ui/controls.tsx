@@ -1,7 +1,7 @@
 // The app's styled controls: nsh/base's behavior with the app's look, from the
 // theme's tokens (nsh.json) and Tailwind's scale. Pages compose these rather
 // than styling base components themselves.
-import { Image, Text, token, View, type ImageAsset, type InputRef } from "nsh";
+import { Image, Text, token, View, type ImageAsset, type InputRef, type TextStyle } from "nsh";
 import { Button, Input, Tab } from "nsh/base";
 
 /* Controls are `select-none`: the window's texts are selectable, and a click on a
@@ -150,5 +150,37 @@ export function Badge(props: { label: string; tone?: BadgeTone }) {
     <View class={`rounded px-1.5 py-0.5 ${tone().box}`}>
       <Text class={`text-xs ${tone().text}`}>{props.label}</Text>
     </View>
+  );
+}
+
+/** `text` cut where it contains `query` (trimmed, ignoring case, as the searches filter):
+ * the pieces in order, each marked whether it is a match. No query, one piece. */
+export function matchParts(text: string, query: string): { text: string; match: boolean }[] {
+  const q = query.trim().toLowerCase();
+  const lower = text.toLowerCase();
+  // A letter whose lowercase has another length would shift every index after it.
+  if (!q || lower.length !== text.length) return [{ text, match: false }];
+  const parts: { text: string; match: boolean }[] = [];
+  let at = 0;
+  for (let i = lower.indexOf(q); i !== -1; i = lower.indexOf(q, i + q.length)) {
+    if (i > at) parts.push({ text: text.slice(at, i), match: false });
+    parts.push({ text: text.slice(i, i + q.length), match: true });
+    at = i + q.length;
+  }
+  if (at < text.length || parts.length === 0) parts.push({ text: text.slice(at), match: false });
+  return parts;
+}
+
+/** A text with the places it matches `query` (a search's) on the theme's highlight. */
+export function HighlightText(props: { text: string; query: string; class?: string; style?: TextStyle }) {
+  return (
+    <Text class={props.class} style={props.style}>
+      <Each of={matchParts(props.text, props.query)}>
+        {(p) => (
+          // A style, not `bg-highlight`: `nsh test`'s class check knows only nsh's own tokens.
+          <Text style={p().match ? { backgroundColor: token("highlight") } : undefined}>{p().text}</Text>
+        )}
+      </Each>
+    </Text>
   );
 }

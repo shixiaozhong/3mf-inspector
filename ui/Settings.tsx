@@ -1,5 +1,5 @@
 import { computed, List, signal, Text, View } from "nsh";
-import { Badge, TextField, ToggleButton } from "./controls";
+import { Badge, HighlightText, TextField, ToggleButton } from "./controls";
 import type { Setting, Summary } from "./types";
 
 /** Why a file shows no settings: none saved, or another slicer's, which are not read. */
@@ -48,8 +48,8 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
         >
           {(s) => (
             <View class="flex-row gap-3 px-5 py-1.5 border-b border-border items-start">
-              <Text class="w-72 text-foreground text-sm font-mono">{s().key}</Text>
-              <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 4 }}>{s().value}</Text>
+              <HighlightText class="w-72 text-foreground text-sm font-mono" text={s().key} query={query()} />
+              <HighlightText class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 4 }} text={s().value} query={query()} />
               <View class="w-40 flex-row justify-end gap-1">
                 <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
               </View>

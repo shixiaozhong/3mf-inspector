@@ -12,7 +12,8 @@
         "kind-model": "#2563eb",
         "kind-image": "#15803d",
         "kind-gcode": "#b45309",
-        "kind-config": "#7c3aed"
+        "kind-config": "#7c3aed",
+        "highlight": "#fde68a"
       },
       "dark": {
         "warning": "#f59e0b",
@@ -20,7 +21,8 @@
         "kind-model": "#60a5fa",
         "kind-image": "#4ade80",
         "kind-gcode": "#fbbf24",
-        "kind-config": "#a78bfa"
+        "kind-config": "#a78bfa",
+        "highlight": "#78350f"
       }
     }
   }
