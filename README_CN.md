@@ -135,7 +135,7 @@ cargo clippy --locked --all-targets -- -D warnings
 nsh check        # cargo check，然后 TSX 类型检查
 nsh build        # 不应有警告
 nsh test         # Rust 单元测试，然后无头 UI 测试（App.test.tsx）
-python3 -I fixtures/generate.py && git diff --exit-code -- fixtures/
+python3 -I fixtures/generate.py --check   # 测试项目的内容和脚本生成的一致
 ```
 
 ```
@@ -150,13 +150,13 @@ ui/
 └── *.tsx            # 各页签：概览、对象、参数、文件，以及它们的对比视图
 App.tsx              # 窗口、首页、标题栏和菜单栏
 App.test.tsx         # 无头 UI 测试和单元测试
-fixtures/            # 测试项目，全部由 generate.py 生成（每次生成的字节都相同）
+fixtures/            # 测试项目，全部由 generate.py 生成（每次生成的内容都相同）
 examples/inspect.rs  # 输出 JSON 报告
 scripts/             # macOS 和 Windows 打包，以及图标的绘制脚本
 resources/icon.png   # 应用图标，由 scripts/icon.swift 绘制（swift scripts/icon.swift resources/icon.png）
 ```
 
-测试项目由 `fixtures/generate.py` 用它自己的网格、参数和缩略图生成，脚本开头的说明写了每个文件的用途。[CI](.github/workflows/ci.yml) 在 Linux 上跑格式、clippy 和 Rust 测试，并检查测试项目和脚本生成的一致；在 macOS 和 Windows 上跑 `nsh check`、`nsh build` 和 `nsh test`（Windows 上按 Git 的默认设置以 CRLF 检出）。
+测试项目由 `fixtures/generate.py` 用它自己的网格、参数和缩略图生成，脚本开头的说明写了每个文件的用途。[CI](.github/workflows/ci.yml) 在 Linux 上跑格式、clippy 和 Rust 测试，并检查测试项目的内容和脚本生成的一致（`--check` 逐个条目比较内容，不比较压缩后的字节，因为各平台的 zlib 压缩结果可能不同）；在 macOS 和 Windows 上跑 `nsh check`、`nsh build` 和 `nsh test`（Windows 上按 Git 的默认设置以 CRLF 检出）。
 
 ## 致谢
 

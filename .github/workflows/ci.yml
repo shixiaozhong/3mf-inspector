@@ -45,11 +45,9 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Parser tests
         run: cargo test --locked --no-fail-fast
-      # The test projects are written by a script: they must be what it writes now.
+      # The test projects are written by a script: they must hold what it writes now.
       - name: Fixtures are up to date
-        run: |
-          python3 -I fixtures/generate.py
-          git diff --exit-code -- fixtures/
+        run: python3 -I fixtures/generate.py --check
 
   app:
     name: ${{ matrix.name }}
@@ -102,12 +100,11 @@ jobs:
       # cargo test, then the headless UI tests (*.test.tsx).
       - name: Test
         run: nsh test
-      # With CRLF sources the script must still write the same bytes.
+      # With CRLF sources and Windows' Python the script must still write the same contents (its
+      # zlib may compress them to other bytes, which --check does not compare).
       - name: Fixtures are up to date
         if: runner.os == 'Windows'
-        run: |
-          python -I fixtures/generate.py
-          git diff --exit-code -- fixtures/
+        run: python -I fixtures/generate.py --check
       # The app to hand out, as the scripts build it locally; kept two weeks on each run.
       - name: Package (macOS)
         if: runner.os == 'macOS'

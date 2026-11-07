@@ -3,8 +3,11 @@
 
     python3 fixtures/generate.py
 
-The same bytes every time (fixed dates and order), so a run with no change to this script
-leaves git with nothing to commit. Each project keeps what the tests read of it:
+The same contents every time (fixed dates and order), so a run with no change to this script
+leaves git with nothing to commit where Python's zlib is the one that wrote them (each zlib may
+compress the same data to other bytes). `--check` writes nothing and says whether the projects
+here hold what this script writes, entry by entry, whatever zlib compressed them: CI runs it on
+every platform. Each project keeps what the tests read of it:
 
 - cube.3mf          Snapmaker Orca: a 27 mm cube in a sub-model, 4 filaments, 21 settings.
                     Its .rels and plate name thumbnails it does not have (3 warnings), on
@@ -20,6 +23,7 @@ leaves git with nothing to commit. Each project keeps what the tests read of it:
 
 import json
 import struct
+import sys
 import zipfile
 import zlib
 from pathlib import Path
@@ -109,7 +113,18 @@ def png(width: int, height: int, pixel) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", stored_zlib(raw)) + chunk(b"IEND", b"")
+
+
+def stored_zlib(data: bytes) -> bytes:
+    """`data` as a zlib stream of stored (uncompressed) deflate blocks: the same bytes from any zlib,
+    unlike `zlib.compress`. The 3MF's own deflate compresses it anyway."""
+    out = bytearray(b"\x78\x01")
+    for at in range(0, len(data), 65535):
+        block = data[at : at + 65535]
+        last = 1 if at + 65535 >= len(data) else 0
+        out += struct.pack("<BHH", last, len(block), len(block) ^ 0xFFFF) + block
+    return bytes(out + struct.pack(">I", zlib.adler32(data)))
 
 
 def plate_png(color: tuple[int, int, int]) -> bytes:
@@ -447,17 +462,53 @@ def prusa_entries() -> list:
     ]
 
 
-def main() -> None:
-    write("cube.3mf", cube_entries(settings=CUBE_SETTINGS))
+def projects() -> dict[str, list[tuple[str, str | bytes]]]:
+    """Every test project's entries, by its file name."""
     changed = dict(CUBE_SETTINGS)
     # Snapmaker Orca writes it last, its items: process, filaments 1–4, printer.
     changed["different_settings_to_system"] = ["layer_height;wall_loops", "filament_diameter", "", "", "", "nozzle_diameter"]
-    write("cube_changed.3mf", cube_entries(settings=changed, indent=4))
-    write("cube_v2.3mf", cube_entries(settings=CUBE_SETTINGS, extruder="2", object_settings="0.28",
-                                      plate_name="Main", second_plate=True))
-    write("bambu_plate.3mf", bambu_entries())
-    write("geometry_only.3mf", geometry_only_entries())
-    write("prusa_tetra.3mf", prusa_entries())
+    return {
+        "cube.3mf": cube_entries(settings=CUBE_SETTINGS),
+        "cube_changed.3mf": cube_entries(settings=changed, indent=4),
+        "cube_v2.3mf": cube_entries(
+            settings=CUBE_SETTINGS, extruder="2", object_settings="0.28", plate_name="Main", second_plate=True
+        ),
+        "bambu_plate.3mf": bambu_entries(),
+        "geometry_only.3mf": geometry_only_entries(),
+        "prusa_tetra.3mf": prusa_entries(),
+    }
+
+
+def check() -> list[str]:
+    """What differs between the projects here and what this script writes: their entries' names,
+    order and contents (uncompressed), not their compressed bytes."""
+    problems = []
+    for name, entries in projects().items():
+        try:
+            with zipfile.ZipFile(HERE / name) as z:
+                have = [(i.filename, z.read(i)) for i in z.infolist()]
+        except (OSError, zipfile.BadZipFile) as e:
+            problems.append(f"{name}: cannot read it ({e})")
+            continue
+        want = [(entry, data.encode() if isinstance(data, str) else data) for entry, data in entries]
+        if [n for n, _ in have] != [n for n, _ in want]:
+            problems.append(f"{name}: entries {[n for n, _ in have]}, expected {[n for n, _ in want]}")
+            continue
+        problems += [f"{name}: {entry} differs" for (entry, a), (_, b) in zip(have, want) if a != b]
+    return problems
+
+
+def main() -> None:
+    if sys.argv[1:] == ["--check"]:
+        problems = check()
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        if problems:
+            sys.exit("the fixtures are not what fixtures/generate.py writes: run it and commit them")
+        print("the fixtures are what fixtures/generate.py writes")
+        return
+    for name, entries in projects().items():
+        write(name, entries)
 
 
 if __name__ == "__main__":

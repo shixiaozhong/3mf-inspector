@@ -135,7 +135,7 @@ cargo clippy --locked --all-targets -- -D warnings
 nsh check        # cargo check, then the TSX type check
 nsh build        # no warnings expected
 nsh test         # Rust unit tests, then the headless UI tests (App.test.tsx)
-python3 -I fixtures/generate.py && git diff --exit-code -- fixtures/
+python3 -I fixtures/generate.py --check   # the fixtures hold what the script writes
 ```
 
 ```
@@ -150,13 +150,13 @@ ui/
 └── *.tsx            # the tabs: Overview, Objects, Settings, Files, and their compare views
 App.tsx              # the window, the start screen, the header and the menu bar
 App.test.tsx         # headless UI and unit tests
-fixtures/            # test projects, all written by generate.py (the same bytes every run)
+fixtures/            # test projects, all written by generate.py (the same contents every run)
 examples/inspect.rs  # the report as JSON
 scripts/             # macOS and Windows packaging, and the icon's drawing
 resources/icon.png   # the app icon, drawn by scripts/icon.swift (swift scripts/icon.swift resources/icon.png)
 ```
 
-The test projects are made by `fixtures/generate.py` from its own meshes, settings and thumbnails; its docstring says what each one is for. [CI](.github/workflows/ci.yml) runs formatting, clippy and the Rust tests on Linux, checks that the fixtures are what the script writes, and runs `nsh check`, `nsh build` and `nsh test` on macOS and Windows (Windows with CRLF checkouts, as Git sets them up there).
+The test projects are made by `fixtures/generate.py` from its own meshes, settings and thumbnails; its docstring says what each one is for. [CI](.github/workflows/ci.yml) runs formatting, clippy and the Rust tests on Linux, checks that the fixtures hold what the script writes (`--check`, entry by entry: each platform's zlib may compress them to other bytes), and runs `nsh check`, `nsh build` and `nsh test` on macOS and Windows (Windows with CRLF checkouts, as Git sets them up there).
 
 ## Acknowledgements
 
