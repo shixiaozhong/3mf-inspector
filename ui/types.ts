@@ -88,7 +88,10 @@ export interface Obj {
 
 export interface Setting {
   key: string;
+  /** The value as text: a list's items joined by ", " (what the search matches). */
   value: string;
+  /** A list's items, one per filament or extruder, when it has more than one. */
+  items: string[] | null;
   changedIn: string[];
 }
 

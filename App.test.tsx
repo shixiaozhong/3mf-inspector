@@ -76,6 +76,29 @@ test("highlights what a settings search matches", async () => {
   expect(app.texts()).not.toContain("height");
 });
 
+test("shows a list value item by item, under column headers", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  await app.type("id:search", "filament_colour");
+  for (const text of ["Key", "Value", "Changed in", "1", "#008CB3", "4", "#F5F4F2"]) expect(app.texts()).toContain(text);
+  expect(app.texts()).not.toContain("#008CB3, #AC4A74, #CBAC00, #F5F4F2");
+});
+
+test("a multi-line value shows its first lines until expanded", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("pa_pattern.3mf")]);
+  await app.waitFor("text:pa_pattern.3mf");
+  await app.press("Settings (322)");
+  await app.type("id:search", "layer_change_gcode");
+  // 24 line breaks: 25 lines, 4 of them shown, one text each.
+  expect(app.texts()).toContain("Show all 25 lines");
+  const collapsed = app.texts().length;
+  await app.press("Show all 25 lines");
+  expect(app.texts()).toContain("Show fewer lines");
+  await app.press("Show fewer lines");
+  expect(app.texts().length).toBe(collapsed);
+});
+
 test("lists issues", async () => {
   const app = await openCube();
   await app.press("Issues (3)");

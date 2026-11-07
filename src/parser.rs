@@ -163,7 +163,10 @@ pub struct Part {
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
     pub key: String,
+    /// The value as text: a list's items joined by ", " (what the search matches).
     pub value: String,
+    /// A list's items, one per filament or extruder, when it has more than one.
+    pub items: Option<Vec<String>>,
     /// Where it differs from the system preset: "process", "filament 2", "printer".
     pub changed_in: Vec<String>,
 }
@@ -792,6 +795,10 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
         .map(|k| Setting {
             key: k.clone(),
             value: display_value(&settings[k]),
+            items: match &settings[k] {
+                Value::Array(list) if list.len() > 1 => Some(list.iter().map(display_value).collect()),
+                _ => None,
+            },
             changed_in: changed.remove(k).unwrap_or_default(),
         })
         .collect();
@@ -1127,7 +1134,9 @@ mod tests {
         assert_eq!(cube.plates, vec![1]);
         assert!(cube.face_count > 0, "triangles counted from the sub-model");
         assert_eq!(r.plates[0].instances[0].object_name, "Cube");
-        assert!(r.settings.iter().any(|s| s.key == "layer_height" && s.value == "0.2"));
+        assert!(r.settings.iter().any(|s| s.key == "layer_height" && s.value == "0.2" && s.items.is_none()));
+        let colors = r.settings.iter().find(|s| s.key == "filament_colour").unwrap();
+        assert_eq!(colors.items.as_ref().map(Vec::len), Some(4), "one item per filament");
         // Written by a test without thumbnails: its .rels and plate still name them.
         let rels: Vec<_> = r.issues.iter().filter(|i| i.message.starts_with("_rels/.rels")).collect();
         assert_eq!(rels.len(), 2, "duplicates merged: {rels:?}");

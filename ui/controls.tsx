@@ -172,9 +172,9 @@ export function matchParts(text: string, query: string): { text: string; match: 
 }
 
 /** A text with the places it matches `query` (a search's) on the theme's highlight. */
-export function HighlightText(props: { text: string; query: string; class?: string; style?: TextStyle }) {
+export function HighlightText(props: { text: string; query: string; class?: string; style?: TextStyle; tooltip?: string }) {
   return (
-    <Text class={props.class} style={props.style}>
+    <Text class={props.class} style={props.style} tooltip={props.tooltip}>
       <Each of={matchParts(props.text, props.query)}>
         {(p) => (
           // A style, not `bg-highlight`: `nsh test`'s class check knows only nsh's own tokens.
