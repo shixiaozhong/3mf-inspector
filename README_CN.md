@@ -1,0 +1,151 @@
+<div align="center">
+  <img src="resources/icon.png" alt="3MF Inspector" width="120" />
+  <h1>3MF Inspector</h1>
+  <p><em>看清、检查、对比 Snapmaker Orca、OrcaSlicer 和 Bambu Studio 3MF 项目的桌面工具</em></p>
+  <p><a href="README.md">English</a> · 中文</p>
+  <a href="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml"><img src="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey?style=flat-square" alt="Platform">
+  <img src="https://img.shields.io/badge/nsh-0.4.0-orange?style=flat-square" alt="nsh 0.4.0">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License: Apache-2.0"></a>
+</div>
+
+<!-- 截图：放到 docs/images/ 后在这里引用，例如一个已切片项目的 Overview -->
+
+> 个人维护的非官方工具，与 Snapmaker、OrcaSlicer 项目、Bambu Lab 和 Creality 均无隶属关系，也未获得它们的认可。仓库里没有从这些软件导出或复制的文件：测试用的项目由仓库里的脚本生成，工具只读取你打开的 3MF 文件。
+
+## 为什么
+
+切片软件的 3MF 项目是一个 zip 包，里面是 XML、JSON 和图片：模型网格、几百项设置、各个盘以及盘上的对象、每个对象和零件自己的设置、缩略图，切片后还有切片结果。切片软件把它显示成一个场景，其余的都藏在背后。项目打印出来和预期不一样，或者两个版本不知道差在哪里时，答案就在这些文件里，分散在 `model_settings.config`、`project_settings.config`、`slice_info.config` 和模型文件中。
+
+3MF Inspector 按 Snapmaker Orca 写入的方式读取项目，把内容摆在眼前：项目有什么问题、用什么打印、每一项设置以及哪些和系统预设不同、每个盘上的对象和零件、归档里的每个文件。两个项目可以逐个页签并排对比。工具从不写入 3MF。
+
+## 快速开始
+
+需要 [Rust](https://rustup.rs)（stable）和 [nsh](https://nsh.dev) 0.4.0 命令行工具（`curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.4.0 sh`）。
+
+```bash
+git clone https://github.com/shixiaozhong/3mf-inspector.git
+cd 3mf-inspector
+nsh run                                                   # 启动后把 .3mf 拖进窗口，或点「Open 3MF…」（⌘O）
+INSPECT_3MF=project.3mf nsh run                           # 或者启动时直接打开一个文件
+INSPECT_3MF=new.3mf INSPECT_3MF_COMPARE=old.3mf nsh run   # 或者打开 new.3mf 并和 old.3mf 对比
+```
+
+打包后的应用改用命令行参数：第一个 `.3mf` 打开，第二个用来对比。
+
+<details>
+<summary>不开界面，输出 JSON 报告</summary>
+
+```bash
+cargo run --release --example inspect -- project.3mf
+```
+
+</details>
+
+<details>
+<summary>打包成 macOS 应用</summary>
+
+```bash
+nsh package --target macos
+```
+
+本地使用的 ad-hoc 签名，不做公证。在 Finder 里双击 `.3mf` 打开还没有做。
+
+</details>
+
+## 功能
+
+- **先看问题**：Overview 最上面列出错误、警告和提示：缺少必需文件、`.rels` 和组件引用失效、盘指向不存在的对象或缩略图、耗材数量对不上、挤出机编号越界、修复过的网格、切片警告，以及 `different_settings_to_system` 列出了但设置里没有的键
+- **Overview**：按文件里的键名显示项目的关键元信息（标题、设计者、应用、格式版本、模型站 ID 和区域、来源、许可证）；打印信息（打印机、工艺、喷嘴、层高、对象、切片汇总）和耗材并排；然后是各个盘，带缩略图、对象、耗材颜色和切片结果，点一下就跳到它的对象
+- **Objects**：按盘分组的对象表格（耗材、零件、面数）；有多个零件的对象可以展开，显示每个零件（普通、负零件、修改器、支撑阻断、浮雕文字……）的耗材、自己的设置和网格修复
+- **Settings**：`project_settings.config` 的全部设置，多个词不分顺序搜索并高亮；列表逐项显示，长 G-code 折叠到前几行；和系统预设不同的键，以及在哪里不同（工艺、耗材、打印机）
+- **Files**：归档里的每个文件，带类型、大小和压缩后大小，按文件夹排列、数字按数值排序；可以完整预览（图片，或带 XML/JSON 高亮和折叠的文本），支持查找、区分大小写和正则
+- **对比两个项目**：对比状态覆盖每个页签，直到你停止。Overview 统计有差异的盘、对象和设置，并把两边的元信息、打印信息和耗材并排；Objects 按编号配对盘、按名字配对对象，列出差异，细到零件自己的设置，或对象换了盘；Settings 逐个键对比
+- **最近的文件**：最近 10 个，在首页、File › Open Recent 和按钮旁的 ▾ 里，可以打开也可以用来对比；已被移走或删除的会标为找不到
+- **浅色、深色、跟随系统**三种外观，重启后保留
+
+## 支持的文件
+
+| 写入软件 | 读取内容 |
+|---|---|
+| Snapmaker Orca | 全部：结构以它的 `bbs_3mf.cpp` 为准 |
+| OrcaSlicer、Bambu Studio、Creality Print | 和 Snapmaker Orca 共有的全部内容；会提示 Snapmaker Orca 打开时可能转换它们的设置 |
+| 其他软件（PrusaSlicer、Cura……） | 归档、几何和 3MF 检查；窗口会说明盘、设置和切片结果不读取 |
+
+## 平台
+
+| 平台 | 桌面应用 | 打包 |
+|---|---|---|
+| macOS | ✅ | `nsh package --target macos` |
+| Windows | ✅（CI） | — |
+| Linux | — | — |
+
+CI 在 macOS 和 Windows 上做检查、构建并跑全部测试，包括无头 UI 测试；Rust 解析器的检查也在 Linux 上跑。日常使用在 macOS 上。
+
+## 使用
+
+| 操作 | macOS | Windows |
+|---|---|---|
+| 打开 3MF | `⌘O` | `Ctrl+O` |
+| 在文件预览里查找 | `⌘F` | `Ctrl+F` |
+| 下一个 / 上一个匹配 | `⌘G` / `⇧⌘G`（或 Enter） | `Ctrl+G` / `Ctrl+Shift+G`（或 Enter） |
+
+| 想对比 | 做法 |
+|---|---|
+| 同时打开两个文件对比 | 一起拖进窗口，或在首页点「Compare two files…」：修改时间较新的作为本文件，和较旧的对比 |
+| 已打开的文件和另一个 | 「Compare with…」，或点它旁边的 ▾ 选最近的文件 |
+| 某个最近的文件和另一个 | 在首页右键它 › Compare With |
+
+## 设计原则
+
+- **只读，不写**：3MF 只读打开，不修复、不保存
+- **Snapmaker Orca 优先**：以它的 3MF 结构（`src/libslic3r/Format/bbs_3mf.cpp`）为准；Orca 系共用这套结构，其他切片软件按 3MF 标准读取，并明确告知
+- **只报告，不猜**：每条检查都指出问题出在哪个文件、哪个键；文件没有设置的值就显示为未设置
+- **用文件里的键名**：设置和元信息按文件里的键名显示，看到的就是能在切片软件或归档里搜到的
+
+## 常见问题
+
+- **会修改我的 3MF 吗？** 不会，文件只被读取。
+- **对比两个文件时，哪个是「本文件」？** 先打开的那个；一起拖入或一起选择的两个文件，修改时间较新的那个。它的那一列排在前面。
+- **为什么 PrusaSlicer 项目不显示设置？** PrusaSlicer 用自己的格式保存设置，目前不读取；几何和归档照样读取，它的配置文件可以在 Files 页签里预览。
+- **会读取已切片项目的 G-code 吗？** 在 Files 页签里能看到并预览，切片结果来自 `slice_info.config`；读取 G-code 本身在计划中。
+- **能打开多大的项目？** 36 MB 的模型解析约 0.4 秒。
+
+## 开发
+
+```bash
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+nsh check        # cargo check，然后 TSX 类型检查
+nsh build        # 不应有警告
+nsh test         # Rust 单元测试，然后无头 UI 测试（App.test.tsx）
+python3 -I fixtures/generate.py && git diff --exit-code -- fixtures/
+```
+
+```
+src/
+├── parser.rs        # 把 3MF 读成 Report（zip + 流式 XML）并做健康检查；不含界面代码
+└── lib.rs           # TSX 引入的 Inspector 模块：打开、预览、图片、选择文件、最近文件的检查
+ui/
+├── types.ts         # 报告的 TypeScript 类型（与 parser.rs 保持一致）
+├── controls.tsx     # 应用自己的控件，样式来自主题 token（nsh.json）
+├── compare.ts       # 两个项目的差异
+├── Recent.tsx       # 最近的文件：存储、首页列表和菜单
+└── *.tsx            # 各页签：Overview、Objects、Settings、Files，以及它们的对比视图
+App.tsx              # 窗口、首页、标题栏和菜单栏
+App.test.tsx         # 无头 UI 测试和单元测试
+fixtures/            # 测试项目，全部由 generate.py 生成（每次生成的字节都相同）
+examples/inspect.rs  # 输出 JSON 报告
+resources/icon.png   # 应用图标，由 scripts/icon.swift 绘制（swift scripts/icon.swift resources/icon.png）
+```
+
+测试项目由 `fixtures/generate.py` 用它自己的网格、设置和缩略图生成，脚本开头的说明写了每个文件的用途。[CI](.github/workflows/ci.yml) 在 Linux 上跑格式、clippy 和 Rust 测试，并检查测试项目和脚本生成的一致；在 macOS 和 Windows 上跑 `nsh check`、`nsh build` 和 `nsh test`（Windows 上按 Git 的默认设置以 CRLF 检出）。
+
+## 致谢
+
+- [Snapmaker Orca](https://github.com/Snapmaker/OrcaSlicer) 和 [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)：本工具读取的 3MF 结构来自它们
+- [nsh](https://nsh.dev)：应用所用的框架，以及它的 Coding Guides 和 Design Guides
+
+## 许可证
+
+Apache License 2.0，见 [LICENSE](LICENSE)。
