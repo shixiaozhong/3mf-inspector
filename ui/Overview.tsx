@@ -1,6 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Badge, focusRing } from "./controls";
+import { Badge, focusRing, hint } from "./controls";
 import { Field, formatCount, formatDuration, SectionTitle, Swatch, Thumbnail } from "./common";
 import type { Filament, Issue, Kv, Obj, Plate, Report } from "./types";
 
@@ -26,7 +26,7 @@ function PlateCard(props: { path: string; plate: Plate; colors: string[]; onPres
   return (
     <Button
       onPress={props.onPress}
-      tooltip="Show its objects"
+      tooltip={hint("Show its objects")}
       class={`rounded-lg border border-border bg-card p-2.5 gap-2 select-none hover:bg-muted ${focusRing}`}
     >
       <If

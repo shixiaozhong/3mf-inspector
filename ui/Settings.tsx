@@ -2,6 +2,7 @@ import { computed, List, signal, Text, token, View, type ListRef } from "nsh";
 import { Inspector } from "3mf-inspector/native";
 import {
   ActionButton,
+  hint,
   Badge,
   HighlightText,
   matchesAll,
@@ -80,6 +81,21 @@ function ChangedKeys(props: { groups: string[]; labels: string[]; query: string;
           </View>
         )}
       </Each>
+    </View>
+  );
+}
+
+/** A setting's key on one line, cut in the middle when long: the whole key in a tooltip on its
+ * view, the text selectable as any other (a double click selects it). */
+function KeyCell(props: { settingKey: string; query: string; class: string }) {
+  return (
+    <View class={props.class} tooltip={hint(props.settingKey)}>
+      <HighlightText
+        class="text-sm font-mono text-muted-foreground"
+        style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}
+        text={props.settingKey}
+        query={props.query}
+      />
     </View>
   );
 }
@@ -281,13 +297,7 @@ export function SettingsCompare(props: {
       >
         {(r) => (
           <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
-            <HighlightText
-              class="w-64 text-sm font-mono text-muted-foreground"
-              style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}
-              tooltip={r().key}
-              text={r().key}
-              query={query()}
-            />
+            <KeyCell class="w-64" settingKey={r().key} query={query()} />
             <CompareValue
               setting={r().here}
               other={r().there}
@@ -451,13 +461,7 @@ function SettingRow(props: {
   const s = () => props.setting;
   return (
     <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
-      <HighlightText
-        class={`${keyColumn} text-sm font-mono text-muted-foreground`}
-        style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}
-        tooltip={s().key}
-        text={s().key}
-        query={props.query}
-      />
+      <KeyCell class={keyColumn} settingKey={s().key} query={props.query} />
       <View class="flex-1">
         <If
           when={s().items}

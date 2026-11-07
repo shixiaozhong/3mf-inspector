@@ -2,11 +2,23 @@
 // theme's tokens (nsh.json) and Tailwind's scale. Pages compose these rather
 // than styling base components themselves.
 import { Image, Text, token, View, type ImageAsset, type InputRef, type TextStyle } from "nsh";
-import { Button, Input, Tab, Toggle, ToggleGroup } from "nsh/base";
+import { Button, Input, Tab, Toggle, ToggleGroup, Tooltip } from "nsh/base";
 import closeIcon from "./icons/close.svg";
 
 /* Controls are `select-none`: the window's texts are selectable, and a click on a
  * control's label must press it, not start a text selection. */
+
+/** A tooltip saying `text`, for an element's `tooltip`: a small bubble in the theme's popover
+ * colors. nsh shows a plain string or text as it is, with no ground of its own, which reads as no
+ * tooltip at all; nothing without a text. */
+export function hint(text: string | null | undefined) {
+  if (!text) return undefined;
+  return (
+    <Tooltip class="rounded-md border border-border bg-popover px-2 py-1 shadow-md">
+      <Text class="text-xs text-popover-foreground">{text}</Text>
+    </Tooltip>
+  );
+}
 
 /** The keyboard focus outline of a control; inset where its parent clips (list rows, tabs).
  * An outline: `ring-*` draws nothing on macOS. */
@@ -43,7 +55,7 @@ export function ActionButton(props: {
     <Button
       onPress={props.onPress}
       disabled={props.disabled}
-      tooltip={props.tooltip}
+      tooltip={hint(props.tooltip)}
       class={`rounded-md items-center justify-center select-none disabled:opacity-40 ${variant().box} ${size().box} ${focusRing}`}
     >
       <Text class={`${variant().text} ${size().text}`}>{props.label}</Text>
@@ -67,7 +79,7 @@ export function IconButton(props: {
     <Button
       onPress={props.onPress}
       disabled={props.disabled}
-      tooltip={props.shortcut ? `${props.label} (${props.shortcut})` : props.label}
+      tooltip={hint(props.shortcut ? `${props.label} (${props.shortcut})` : props.label)}
       accessibilityLabel={props.label}
       class={`rounded p-1 hover:bg-muted active:bg-muted disabled:opacity-30 ${props.reveal ? "opacity-0 group-hover:opacity-100 focus:opacity-100" : ""} ${focusRing}`}
     >
@@ -91,7 +103,7 @@ export function ToggleButton(props: {
     <Button
       selected={props.selected}
       onPress={props.onPress}
-      tooltip={props.description}
+      tooltip={hint(props.description)}
       accessibilityLabel={props.description}
       class={`group rounded-md select-none selected:bg-primary ${md() ? "border border-border px-3 py-1.5" : "px-1.5 py-0.5 hover:bg-muted"} ${focusRing}`}
     >
@@ -192,7 +204,7 @@ export function SegmentedControl<T extends string>(props: {
             pressed={props.value === o().value}
             onChange={() => props.onChange(o().value)}
             accessibilityLabel={o().label}
-            tooltip={o().label}
+            tooltip={hint(o().label)}
             class={`px-2 py-1.5 select-none hover:bg-muted aria-pressed:bg-muted ${focusRingInset}`}
           >
             <Image
@@ -273,7 +285,7 @@ export function matchParts(text: string, query: string): { text: string; match: 
 /** A text with the places it matches `query` (a search's) on the theme's highlight. */
 export function HighlightText(props: { text: string; query: string; class?: string; style?: TextStyle; tooltip?: string }) {
   return (
-    <Text class={props.class} style={props.style} tooltip={props.tooltip}>
+    <Text class={props.class} style={props.style} tooltip={hint(props.tooltip)}>
       <Each of={matchParts(props.text, props.query)}>
         {(p) => (
           // A style, not `bg-highlight`: `nsh test`'s class check knows only nsh's own tokens.

@@ -2,7 +2,7 @@ import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text,
 import { Button, Editor, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
 import { Inspector, type FilePreview } from "3mf-inspector/native";
 import { formatBytes } from "./common";
-import { Badge, type BadgeTone, focusRingInset, IconButton, TextField, ToggleButton } from "./controls";
+import { Badge, type BadgeTone, focusRingInset, hint, IconButton, TextField, ToggleButton } from "./controls";
 import chevronDownIcon from "./icons/chevron-down.svg";
 import chevronUpIcon from "./icons/chevron-up.svg";
 import closeIcon from "./icons/close.svg";
@@ -77,7 +77,7 @@ function FindBar(props: { find: Find; result: EditorSearchResult | null; onNext:
       />
       <Text
         class={`min-w-20 text-right text-xs ${props.result?.error ? "text-destructive" : "text-muted-foreground"}`}
-        tooltip={props.result?.error ?? undefined}
+        tooltip={hint(props.result?.error)}
       >
         {status()}
       </Text>

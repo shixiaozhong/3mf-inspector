@@ -122,6 +122,18 @@ test("a multi-line value shows its first lines until expanded", async () => {
   expect(app.texts().length).toBe(collapsed);
 });
 
+test("a setting's key shows whole in a tooltip", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  // Not the whole key: the highlight would cut it into spans that read the whole key too.
+  await app.type("id:search", "lower bound");
+  const key = "text:mixed_filament_height_lower_bound";
+  expect(app.count(key)).toBe(1);
+  await app.hover(key);
+  await app.wait(800);
+  expect(app.count(key)).toBe(2); // and its tooltip
+});
+
 test("searches settings by words in any order", async () => {
   const app = await openCube();
   await app.press("Settings (21)");

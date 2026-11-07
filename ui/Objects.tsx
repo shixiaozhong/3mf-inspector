@@ -1,7 +1,7 @@
 import { Scroll, signal, Text, View, type ScrollRef } from "nsh";
 import { Collapsible } from "nsh/base";
 import { formatCount, subtypeName, Swatch } from "./common";
-import { Badge, focusRingInset } from "./controls";
+import { Badge, focusRingInset, hint } from "./controls";
 import type { Filament, Kv, Obj, Part, Plate } from "./types";
 
 // The columns' widths, shared by the header and the rows so they line up.
@@ -108,7 +108,7 @@ function PartRow(props: { part: Part; object: Obj; filaments: Filament[] }) {
         </If>
         <View class="flex-1" />
         <If when={filament()}>
-          <View class="flex-row items-center gap-1.5" tooltip={`Filament ${filament()}`}>
+          <View class="flex-row items-center gap-1.5" tooltip={hint(`Filament ${filament()}`)}>
             <If when={color()}>{(c) => <Swatch color={c()} />}</If>
             <Text class="text-xs text-muted-foreground tabular-nums">{filament()}</Text>
           </View>
