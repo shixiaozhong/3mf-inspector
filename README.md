@@ -20,7 +20,8 @@ INSPECT_3MF=a.3mf INSPECT_3MF_COMPARE=b.3mf nsh run   # open a.3mf compared with
 cargo run --release --example inspect -- project.3mf   # the same report as JSON, no UI
 ```
 
-**Compare with…** puts another 3MF beside the open one, in every tab until Stop comparing: the
+Two .3mf dropped together, or chosen with **Compare two files…** on the start screen, open the newer
+(last modified) compared with the older. **Compare with…** puts another 3MF beside the open one, in every tab until Stop comparing: the
 Overview counts the plates, objects and settings that differ and puts both files' project metadata, print
 and filaments side by side, what differs outlined; the Objects tab pairs plates by number and objects by name, and lists what differs (a plate's name, lock,
 filament map and slice; an object's filament, parts, faces, copies and own settings, its parts' too,
@@ -28,7 +29,8 @@ or that it is on another plate or in one file only); the Settings tab compares k
 
 The last ten projects opened are listed on the start screen, under the ▾ beside "Open 3MF…" and in
 File › Open Recent; one moved or deleted since shows as not found. The ▾ beside "Compare with…" (and
-File › Compare With Recent) compares with one of them; a file compared with joins them too.
+File › Compare With Recent) compares with one of them, as a recent file's context menu on the start screen does (Compare With); a
+file compared with joins them too.
 
 ## Develop
 

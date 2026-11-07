@@ -617,3 +617,48 @@ test("the header compares with a recent file, which goes first in the recent fil
   expect(app.texts()).toContain("Differences");
   expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_v2.3mf"), fixturePath("cube_lines.3mf")]);
 });
+
+test("two projects dropped together compare", async () => {
+  const app = await open("./App.tsx", desktop);
+  expect(app.texts()).toContain("Compare two files…");
+  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf"), fixture("cube_v2.3mf")]);
+  await app.waitFor("text:Stop comparing");
+  expect(app.texts()).toContain("Differences");
+  const recent = JSON.parse(app.storage().recent) as string[];
+  expect([...recent].sort()).toEqual([fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")]);
+});
+
+test("three projects dropped together say to choose two", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf"), fixture("cube_v2.3mf"), fixture("pa_pattern.3mf")]);
+  await app.waitFor("text:Choose two .3mf files to compare, not 3.");
+});
+
+test("a recent file's context menu compares it with another", async () => {
+  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf"), "/gone/old.3mf"];
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  await app.rightClick("label:cube_lines.3mf");
+  expect(app.menu()?.map((e) => `${e.label}${e.disabled ? " (disabled)" : ""}`)).toEqual([
+    "Open",
+    "Compare With > cube_v2.3mf",
+    "Compare With > old.3mf (disabled)",
+    "Compare With > Other File…",
+    "Remove from Recent",
+  ]);
+  await app.chooseMenuItem("Compare With > cube_v2.3mf");
+  await app.waitFor("text:Stop comparing");
+  // The file right-clicked is the one open.
+  expect(app.texts()).toContain("cube_lines.3mf (this file)");
+});
+
+test("Compare With › Other File… opens nothing until a file is chosen", async () => {
+  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")];
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  await app.rightClick("label:cube_lines.3mf");
+  // Headless, the open dialog is cancelled (or cannot show): either way nothing opens.
+  await app.chooseMenuItem("Compare With > Other File…");
+  expect(app.texts()).toContain("Compare two files…");
+  expect(app.texts()).not.toContain("Overview");
+});

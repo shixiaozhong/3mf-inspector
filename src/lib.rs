@@ -31,6 +31,24 @@ impl Inspector {
         Ok(picked.and_then(|paths| paths.into_iter().next()).map(|p| p.display().to_string()))
     }
 
+    /// Shows the system's open dialog for the two .3mf files to compare (it
+    /// takes several): those picked, or null when cancelled.
+    pub async fn pick_to_compare() -> Result<Option<Vec<String>>, JsError> {
+        let dialog = OpenDialog::files()
+            .multiple(true)
+            .title("Choose two 3MF projects to compare")
+            .button_label("Compare")
+            .filter(FileFilter::new("3MF project", ["3mf"]));
+        let picked = pick_paths(dialog).await.map_err(JsError::Error)?;
+        Ok(picked.map(|paths| paths.into_iter().map(|p| p.display().to_string()).collect()))
+    }
+
+    /// `paths` (paths or `file:` URLs) by when they were last modified, the
+    /// newest first; those it cannot tell last, the order kept between equals.
+    pub fn newest_first(paths: Vec<String>) -> Vec<String> {
+        newest_first(paths)
+    }
+
     /// The file to open at launch: the first `.3mf` argument, else `$INSPECT_3MF`.
     pub fn launch_path() -> Option<String> {
         std::env::args()
@@ -125,6 +143,16 @@ pub struct Fold {
     pub end_line: u32,
 }
 
+fn newest_first(paths: Vec<String>) -> Vec<String> {
+    let mut dated: Vec<_> = paths
+        .into_iter()
+        .map(|p| (std::fs::metadata(local_path(&p)).and_then(|m| m.modified()).ok(), p))
+        .collect();
+    // `None` sorts before any time: reversed, it goes last.
+    dated.sort_by(|a, b| b.0.cmp(&a.0));
+    dated.into_iter().map(|(_, p)| p).collect()
+}
+
 /// `file:///a%20b.3mf` or `/a b.3mf` → `/a b.3mf`.
 fn local_path(input: &str) -> PathBuf {
     let Some(rest) = input.strip_prefix("file://") else {
@@ -151,8 +179,25 @@ fn local_path(input: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::local_path;
+    use super::{local_path, newest_first};
     use std::path::PathBuf;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn orders_files_newest_first() {
+        let dir = std::env::temp_dir().join(format!("3mf-inspector-newest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("old.3mf");
+        let new = dir.join("new.3mf");
+        for (path, age) in [(&old, 3600), (&new, 60)] {
+            let file = std::fs::File::create(path).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        }
+        let s = |p: &PathBuf| p.display().to_string();
+        let gone = s(&dir.join("gone.3mf"));
+        assert_eq!(newest_first(vec![gone.clone(), s(&old), s(&new)]), vec![s(&new), s(&old), gone]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn decodes_file_urls() {

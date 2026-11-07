@@ -45,28 +45,64 @@ export interface RecentActions {
   onClear: () => void;
 }
 
-/** The recent files as menu items (File › Open Recent, the header's menu): each by its name, with
- * its folder when another has the same name; those not found dimmed; then Clear Menu. */
-export function recentMenu(paths: readonly string[], missing: readonly string[], actions: RecentActions, home?: string): MenuItem[] {
+/** The recent files as menu items, each choosing `onSelect` with its path: by its name, with its
+ * folder when another has the same name; those not found dimmed. */
+function recentItems(paths: readonly string[], missing: readonly string[], onSelect: (path: string) => void, home?: string): MenuItem[] {
   const parts = paths.map((p) => splitPath(p, home));
+  return paths.map((path, i) => {
+    const { name, folder } = parts[i];
+    const shared = parts.some((other, j) => j !== i && other.name === name);
+    return { label: shared ? `${name} — ${folder}` : name, disabled: missing.includes(path), onSelect: () => onSelect(path) };
+  });
+}
+
+/** The recent files as a menu (File › Open Recent, the header's menus), then Clear Menu. */
+export function recentMenu(paths: readonly string[], missing: readonly string[], actions: RecentActions, home?: string): MenuItem[] {
   return [
-    ...paths.map((path, i) => {
-      const { name, folder } = parts[i];
-      const shared = parts.some((other, j) => j !== i && other.name === name);
-      return {
-        label: shared ? `${name} — ${folder}` : name,
-        disabled: missing.includes(path),
-        onSelect: () => actions.onOpen(path),
-      };
-    }),
+    ...recentItems(paths, missing, actions.onOpen, home),
     { type: "separator" },
     { label: "Clear Menu", disabled: paths.length === 0, onSelect: actions.onClear },
   ];
 }
 
-/** The start screen's list of recent files: a press opens one; its × (on hover) or its context
- * menu removes it from the list; Clear empties the list. A file not found says so. */
-export function RecentFiles(props: RecentActions & { paths: readonly string[]; missing: readonly string[]; home?: string }) {
+/** A recent file's context menu: open it, compare it with another recent file or one chosen
+ * (`against` null), or remove it from the list. */
+export function recentFileMenu(
+  path: string,
+  paths: readonly string[],
+  missing: readonly string[],
+  actions: RecentActions & { onCompare: (path: string, against: string | null) => void },
+  home?: string,
+): MenuItem[] {
+  const gone = missing.includes(path);
+  const others = paths.filter((p) => p !== path);
+  return [
+    { label: "Open", disabled: gone, onSelect: () => actions.onOpen(path) },
+    {
+      label: "Compare With",
+      disabled: gone,
+      submenu: [
+        ...recentItems(others, missing, (against) => actions.onCompare(path, against), home),
+        others.length > 0 && { type: "separator" },
+        { label: "Other File…", onSelect: () => actions.onCompare(path, null) },
+      ],
+    },
+    { type: "separator" },
+    { label: "Remove from Recent", onSelect: () => actions.onRemove(path) },
+  ];
+}
+
+/** The start screen's list of recent files: a press opens one; its context menu also compares it
+ * with another; its × (on hover) or its context menu removes it from the list; Clear empties the
+ * list. A file not found says so. */
+export function RecentFiles(
+  props: RecentActions & {
+    onCompare: (path: string, against: string | null) => void;
+    paths: readonly string[];
+    missing: readonly string[];
+    home?: string;
+  },
+) {
   return (
     <View testID="recent" class="gap-1">
       <View class="flex-row items-center justify-between ps-2">
@@ -80,15 +116,7 @@ export function RecentFiles(props: RecentActions & { paths: readonly string[]; m
           return (
             <View
               class="group flex-row items-center gap-1 rounded-md pe-1 hover:bg-muted"
-              onContextMenu={(e) =>
-                Menu.popup(
-                  [
-                    { label: "Open", disabled: missing(), onSelect: () => props.onOpen(path()) },
-                    { label: "Remove from Recent", onSelect: () => props.onRemove(path()) },
-                  ],
-                  e.pagePosition,
-                )
-              }
+              onContextMenu={(e) => Menu.popup(recentFileMenu(path(), props.paths, props.missing, props, props.home), e.pagePosition)}
             >
               <Button
                 onPress={() => props.onOpen(path())}

@@ -121,7 +121,8 @@ function App() {
     missing.set(Inspector.missing(list));
   });
 
-  async function load(path: string) {
+  /** Opens `path`: whether it opened. */
+  async function load(path: string): Promise<boolean> {
     loading.set(path.split("/").pop() ?? path);
     error.set(null);
     try {
@@ -131,8 +132,10 @@ function App() {
       tab.set("overview");
       await recentLoaded;
       setRecent(withRecent(recent(), opened.path));
+      return true;
     } catch (e) {
       error.set(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       loading.set(null);
     }
@@ -147,15 +150,58 @@ function App() {
     }
   }
 
+  /** Opens the newer of two files compared with the older: a newer version beside the one
+   * before. Says so when they are not two. */
+  async function openToCompare(paths: string[]) {
+    if (paths.length !== 2) {
+      error.set(`Choose two .3mf files to compare, not ${paths.length}.`);
+      return;
+    }
+    const [newer, older] = Inspector.newestFirst(paths);
+    if (await load(newer)) await compareAgainst(older);
+  }
+
+  async function pickToCompare() {
+    error.set(null);
+    try {
+      const paths = await Inspector.pickToCompare();
+      if (paths) await openToCompare(paths);
+    } catch (e) {
+      error.set(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** Opens recent file `path` compared with `against`, or with a file the user chooses first
+   * (`against` null): nothing opens until there is one to compare with. */
+  async function compareRecent(path: string, against: string | null) {
+    error.set(null);
+    let other = against;
+    if (other == null) {
+      try {
+        other = await Inspector.pick();
+      } catch (e) {
+        error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+      if (!other) return;
+    } else if (gone(other)) {
+      return;
+    }
+    if (await load(path)) await compareAgainst(other);
+  }
+
   /** Does `then` with a recent file, unless it has gone: then says so, and the lists show it
    * not found. */
   function ifFound(path: string, then: (path: string) => void) {
-    if (Inspector.missing([path]).length > 0) {
-      missing.set(Inspector.missing(recent()));
-      error.set(`Cannot find ${splitPath(path).name}: it was moved or deleted.`);
-      return;
-    }
-    then(path);
+    if (!gone(path)) then(path);
+  }
+
+  /** Whether recent file `path` has gone: then says so, and the lists show it not found. */
+  function gone(path: string): boolean {
+    if (Inspector.missing([path]).length === 0) return false;
+    missing.set(Inspector.missing(recent()));
+    error.set(`Cannot find ${splitPath(path).name}: it was moved or deleted.`);
+    return true;
   }
 
   // The header's menus of recent files, each under its button: to open, and to compare with.
@@ -240,8 +286,11 @@ function App() {
       onFileDragLeave={() => dragging.set(false)}
       onFileDrop={(e) => {
         dragging.set(false);
-        const file = e.uris.find((u) => u.toLowerCase().endsWith(".3mf")) ?? e.uris[0];
-        if (file) load(file);
+        // One .3mf opens; two compare (the newer with the older).
+        const projects = e.uris.filter((u) => u.toLowerCase().endsWith(".3mf"));
+        const file = projects[0] ?? e.uris[0];
+        if (projects.length >= 2) openToCompare(projects);
+        else if (file) load(file);
       }}
     >
       <If
@@ -254,13 +303,22 @@ function App() {
                 class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
               >
                 <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
-                <Text class="text-muted-foreground">Drop a .3mf project here, or</Text>
-                <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
+                <Text class="text-muted-foreground">Drop a .3mf project here, or two to compare</Text>
+                <View class="items-center gap-2">
+                  <ActionButton label="Open 3MF…" variant="primary" size="lg" onPress={pick} />
+                  <ActionButton label="Compare two files…" variant="ghost" onPress={pickToCompare} />
+                </View>
                 <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
                 <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
               </View>
               <If when={recent().length > 0}>
-                <RecentFiles paths={recent()} missing={missing()} home={home} {...recentActions} />
+                <RecentFiles
+                  paths={recent()}
+                  missing={missing()}
+                  home={home}
+                  {...recentActions}
+                  onCompare={(path, against) => ifFound(path, (p) => compareRecent(p, against))}
+                />
               </If>
             </View>
           </View>
