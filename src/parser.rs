@@ -2,6 +2,7 @@
 //! write it) into a [`Report`]: summary, plates, objects, settings, archive
 //! entries and health issues. Pure Rust, no UI: `cargo test` covers it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek};
@@ -315,6 +316,7 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
 
     // Objects and plates.
     if let Some(text) = read_text(&mut zip, MODEL_SETTINGS, &mut issues) {
+        let text = lenient_xml(&text);
         match roxmltree::Document::parse(&text) {
             Ok(doc) => read_model_settings(&doc, &mut report),
             Err(e) => issues.push(error(format!("{MODEL_SETTINGS} is not valid XML: {e}"))),
@@ -324,6 +326,7 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
 
     // Slice results.
     if let Some(text) = read_text(&mut zip, SLICE_INFO, &mut issues) {
+        let text = lenient_xml(&text);
         match roxmltree::Document::parse(&text) {
             Ok(doc) => read_slice_info(&doc, &mut report),
             Err(e) => issues.push(error(format!("{SLICE_INFO} is not valid XML: {e}"))),
@@ -577,8 +580,42 @@ fn read_text<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, issues: &mut V
     }
 }
 
+/// `xml` with a declaration added on its root for each namespace prefix it uses without one,
+/// as the slicers read it: their parsers ignore namespaces, and Creality Print writes
+/// PrusaSlicer's `slic3rpe:` elements (an embossed text's shape and font) undeclared, which a
+/// strict parser rejects whole. Any other error is left for the parse to report.
+fn lenient_xml(xml: &str) -> Cow<'_, str> {
+    let mut text = Cow::Borrowed(xml);
+    for _ in 0..16 {
+        let prefix = match roxmltree::Document::parse(&text) {
+            Err(roxmltree::Error::UnknownNamespace(prefix, _)) => prefix,
+            _ => break,
+        };
+        let Some(at) = root_name_end(&text) else { break };
+        let declaration = format!(r#" xmlns:{prefix}="urn:3mf-inspector:undeclared:{prefix}""#);
+        text.to_mut().insert_str(at, &declaration);
+    }
+    text
+}
+
+/// Where the root element's name ends in `xml`: past the declaration, comments and doctype.
+fn root_name_end(xml: &str) -> Option<usize> {
+    let mut from = 0;
+    loop {
+        let at = from + xml[from..].find('<')?;
+        let rest = &xml[at + 1..];
+        if rest.starts_with('?') || rest.starts_with('!') {
+            from = at + 1;
+            continue;
+        }
+        let len = rest.find(|c: char| c.is_whitespace() || c == '>' || c == '/')?;
+        return Some(at + 1 + len);
+    }
+}
+
 fn rel_targets(xml: &str) -> Vec<String> {
-    let Ok(doc) = roxmltree::Document::parse(xml) else {
+    let xml = lenient_xml(xml);
+    let Ok(doc) = roxmltree::Document::parse(&xml) else {
         return Vec::new();
     };
     doc.descendants()
@@ -1206,6 +1243,30 @@ mod tests {
         assert_eq!(changed("nozzle_diameter"), ["printer"]);
         let colors = r.settings.iter().find(|s| s.key == "filament_colour").unwrap();
         assert!(colors.item_labels.is_none(), "other lists go by number");
+    }
+
+    #[test]
+    fn reads_xml_with_undeclared_prefixes() {
+        // As Creality Print writes an embossed text part.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <object id="5">
+    <metadata key="name" value="功 夫"/>
+    <metadata key="extruder" value="1"/>
+    <slic3rpe:shape scale="2e-05" depth="0.4"/>
+    <slic3rpe:text text="功&#xA;夫" other:style="x"/>
+  </object>
+</config>"#;
+        assert!(roxmltree::Document::parse(xml).is_err(), "strict parsing rejects it");
+        let text = lenient_xml(xml);
+        let doc = roxmltree::Document::parse(&text).expect("declared, it parses");
+        let mut report = Report::default();
+        read_model_settings(&doc, &mut report);
+        assert_eq!(report.objects[0].name, "功 夫");
+        assert_eq!(report.objects[0].extruder, "1");
+        // Well-formed XML is left as it is; broken XML still fails.
+        assert!(matches!(lenient_xml("<a><b/></a>"), Cow::Borrowed(_)));
+        assert!(roxmltree::Document::parse(&lenient_xml("<a><b></a>")).is_err());
     }
 
     #[test]
