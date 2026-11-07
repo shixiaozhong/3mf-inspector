@@ -119,6 +119,34 @@ test("searches settings by words in any order", async () => {
   expect(app.texts()).not.toContain("mixed_color_layer_height_a");
 });
 
+test("a collapsed value says how many matches it hides", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("pa_pattern.3mf")]);
+  await app.waitFor("text:pa_pattern.3mf");
+  await app.press("Settings (322)");
+  await app.type("id:search", "layer_change_gcode");
+  expect(app.texts()).toContain("Show all 25 lines");
+  await app.type("id:search", " g1");
+  const label = app.texts().find((t) => t.startsWith("Show all 25 lines · "));
+  expect(label).toMatch(/^Show all 25 lines · \d+ more match(es)?$/);
+});
+
+test("the keys that differ from system go by source and search for themselves", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("cube_changed.3mf")]);
+  await app.waitFor("text:cube_changed.3mf");
+  await app.press("Settings (22)");
+  await app.type("id:search", "different_settings_to_system");
+  for (const text of ["process", "filament 1", "filament 4", "printer", "wall_loops", "nozzle_diameter"]) {
+    expect(app.texts()).toContain(text);
+  }
+  await app.press("label:Show wall_loops");
+  // The setting, and the list that names it as changed.
+  expect(app.texts()).toContain("2 shown");
+  const texts = app.texts();
+  expect(texts[texts.lastIndexOf("wall_loops") + 1]).toBe("2");
+});
+
 test("lists issues", async () => {
   const app = await openCube();
   await app.press("Issues (3)");

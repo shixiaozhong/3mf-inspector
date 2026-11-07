@@ -167,6 +167,9 @@ pub struct Setting {
     pub value: String,
     /// A list's items, one per filament or extruder, when it has more than one.
     pub items: Option<Vec<String>>,
+    /// What each item is about, when the list says (`different_settings_to_system`'s
+    /// "process", "filament 1"…, "printer"); else the items go by number.
+    pub item_labels: Option<Vec<String>>,
     /// Where it differs from the system preset: "process", "filament 2", "printer".
     pub changed_in: Vec<String>,
 }
@@ -776,13 +779,7 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
     let mut changed: HashMap<String, Vec<String>> = HashMap::new();
     let n = diffs.len();
     for (i, group) in diffs.iter().enumerate() {
-        let source = if i == 0 {
-            "process".to_owned()
-        } else if i + 1 == n {
-            "printer".to_owned()
-        } else {
-            format!("filament {i}")
-        };
+        let source = diff_source(i, n);
         for key in group.split(';').map(str::trim).filter(|k| !k.is_empty()) {
             changed.entry(key.to_owned()).or_default().push(source.clone());
         }
@@ -799,6 +796,12 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
                 Value::Array(list) if list.len() > 1 => Some(list.iter().map(display_value).collect()),
                 _ => None,
             },
+            item_labels: match &settings[k] {
+                Value::Array(list) if list.len() > 1 && k == "different_settings_to_system" => {
+                    Some((0..list.len()).map(|i| diff_source(i, list.len())).collect())
+                }
+                _ => None,
+            },
             changed_in: changed.remove(k).unwrap_or_default(),
         })
         .collect();
@@ -807,6 +810,18 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
             "different_settings_to_system lists {key} ({}) but project_settings has no such key",
             sources.join(", ")
         )));
+    }
+}
+
+/// What item `i` of `n` in `different_settings_to_system` is about: the process first, the
+/// printer last, the filaments between.
+fn diff_source(i: usize, n: usize) -> String {
+    if i == 0 {
+        "process".to_owned()
+    } else if i + 1 == n {
+        "printer".to_owned()
+    } else {
+        format!("filament {i}")
     }
 }
 
@@ -1175,6 +1190,22 @@ mod tests {
             messages,
             ["Written by PrusaSlicer-2.8.1, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"]
         );
+    }
+
+    #[test]
+    fn labels_what_differs_from_system() {
+        let r = fixture("cube_changed.3mf");
+        let diffs = r.settings.iter().find(|s| s.key == "different_settings_to_system").unwrap();
+        assert_eq!(
+            diffs.item_labels.as_deref(),
+            Some(&["process", "filament 1", "filament 2", "filament 3", "filament 4", "printer"].map(String::from)[..])
+        );
+        let changed = |key: &str| r.settings.iter().find(|s| s.key == key).unwrap().changed_in.clone();
+        assert_eq!(changed("wall_loops"), ["process"]);
+        assert_eq!(changed("filament_diameter"), ["filament 1"]);
+        assert_eq!(changed("nozzle_diameter"), ["printer"]);
+        let colors = r.settings.iter().find(|s| s.key == "filament_colour").unwrap();
+        assert!(colors.item_labels.is_none(), "other lists go by number");
     }
 
     #[test]

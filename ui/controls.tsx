@@ -51,15 +51,24 @@ export function ActionButton(props: {
 }
 
 /** A button showing only an icon of `ui/icons`: `label` is what screen readers say and its
- * tooltip, followed there by its `shortcut` (`keymap.label("mod+g")`) when it has one. */
-export function IconButton(props: { icon: ImageAsset; label: string; onPress: () => void; disabled?: boolean; shortcut?: string }) {
+ * tooltip, followed there by its `shortcut` (`keymap.label("mod+g")`) when it has one. With
+ * `reveal` it shows only while its `group` is hovered or it has the keyboard focus, keeping its
+ * place meanwhile so nothing moves. */
+export function IconButton(props: {
+  icon: ImageAsset;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  shortcut?: string;
+  reveal?: boolean;
+}) {
   return (
     <Button
       onPress={props.onPress}
       disabled={props.disabled}
       tooltip={props.shortcut ? `${props.label} (${props.shortcut})` : props.label}
       accessibilityLabel={props.label}
-      class={`rounded p-1 hover:bg-muted active:bg-muted disabled:opacity-30 ${focusRing}`}
+      class={`rounded p-1 hover:bg-muted active:bg-muted disabled:opacity-30 ${props.reveal ? "opacity-0 group-hover:opacity-100 focus:opacity-100" : ""} ${focusRing}`}
     >
       <Image src={props.icon} class="size-4" style={{ tintColor: token("foreground") }} />
     </Button>
@@ -126,6 +135,23 @@ export function PageTab(props: { label: string; selected: boolean; onPress: () =
     >
       <Text class="text-sm text-muted-foreground group-selected:text-foreground">{props.label}</Text>
     </Tab>
+  );
+}
+
+/** A small label, as a badge looks, whose text selects as any other (a setting's key), with
+ * what a search matches highlighted; an `action` adds its icon at the end, shown on hover. */
+export function Tag(props: {
+  label: string;
+  query: string;
+  action?: { icon: ImageAsset; label: string; onPress: () => void };
+}) {
+  return (
+    <View class={`group flex-row items-center gap-0.5 rounded bg-muted ps-1.5 py-0.5 ${props.action ? "pe-0.5" : "pe-1.5"}`}>
+      <HighlightText class="text-sm font-mono text-foreground" text={props.label} query={props.query} />
+      <If when={props.action}>
+        {(a) => <IconButton icon={a().icon} label={a().label} onPress={a().onPress} reveal />}
+      </If>
+    </View>
   );
 }
 

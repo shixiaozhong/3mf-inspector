@@ -33,6 +33,6 @@ nsh package --target macos
 | `src/lib.rs` | The `Inspector` module TSX imports: `pick()`, `open(path)`, `preview(path, entry)`, `image(path, entry)`, `launchPath()` |
 | `ui/types.ts` | The report's TypeScript shape (keep in sync with `parser.rs`) |
 | `App.tsx`, `ui/*.tsx` | The window, tabs and views |
-| `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |
+| `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), `cube_changed.3mf` (`cube_lines.3mf` with a `different_settings_to_system`), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |
 
 The 3MF layout follows `src/libslic3r/Format/bbs_3mf.cpp` in Snapmaker Orca.

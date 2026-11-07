@@ -1,6 +1,17 @@
 import { computed, List, signal, Text, View, type ListRef } from "nsh";
-import { ActionButton, Badge, HighlightText, matchesAll, searchTerms, TextField, ToggleButton } from "./controls";
+import {
+  ActionButton,
+  Badge,
+  HighlightText,
+  matchesAll,
+  matchParts,
+  searchTerms,
+  Tag,
+  TextField,
+  ToggleButton,
+} from "./controls";
 import { Swatch } from "./common";
+import searchIcon from "./icons/search.svg";
 import type { Setting, Summary } from "./types";
 
 // The columns' widths, shared by the header and the rows so they line up.
@@ -10,13 +21,13 @@ const changedColumn = "w-40";
 /** A file's color, as a list of filament colors holds it. */
 const isColor = (v: string) => /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
 
-/** One item of a list value (a filament's or an extruder's): its number, then the value,
- * after a swatch when it is a color; an empty one says so. */
-function Item(props: { index: number; value: string; query: string }) {
+/** One item of a list value (a filament's or an extruder's): its label (a number, unless the
+ * list names its items), then the value, after a swatch when it is a color; an empty one says so. */
+function Item(props: { label: string; value: string; query: string }) {
   return (
     // At most the column wide: a long item wraps inside it, to four lines as a plain value.
     <View class="max-w-full flex-row items-start gap-1.5 rounded bg-muted px-1.5 py-0.5">
-      <Text class="text-xs leading-5 text-muted-foreground tabular-nums">{props.index}</Text>
+      <Text class="text-xs leading-5 text-muted-foreground tabular-nums">{props.label}</Text>
       <If when={isColor(props.value)}>
         <View class="h-5 justify-center">
           <Swatch color={props.value} />
@@ -34,6 +45,40 @@ function Item(props: { index: number; value: string; query: string }) {
   );
 }
 
+/** The setting whose items list, as "a;b;c", the keys that differ from the system presets. */
+const diffsKey = "different_settings_to_system";
+
+/** `different_settings_to_system`: for each of the process, the filaments and the printer,
+ * the keys that differ from its system preset: text to select, and an icon on hover that
+ * searches for the key (a press on the text would take the double-click that selects it). */
+function ChangedKeys(props: { groups: string[]; labels: string[]; query: string; onPick: (key: string) => void }) {
+  const keys = (group: string) => group.split(";").map((k) => k.trim()).filter(Boolean);
+  return (
+    <View class="gap-1.5">
+      <Each of={props.groups} key="index">
+        {(group, i) => (
+          <View class="flex-row items-start gap-2">
+            <Text class="w-20 text-xs leading-6 text-muted-foreground">{props.labels[i()]}</Text>
+            <View class="flex-1 flex-row flex-wrap gap-1">
+              <If when={keys(group()).length > 0} else={<Text class="text-sm leading-6 text-muted-foreground">—</Text>}>
+                <Each of={keys(group())}>
+                  {(key) => (
+                    <Tag
+                      label={key()}
+                      query={props.query}
+                      action={{ icon: searchIcon, label: `Show ${key()}`, onPress: () => props.onPick(key()) }}
+                    />
+                  )}
+                </Each>
+              </If>
+            </View>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
+
 /** How many lines of a multi-line value (G-code) show until it is expanded. */
 const collapsedLines = 4;
 
@@ -42,6 +87,13 @@ const collapsedLines = 4;
 function Value(props: { value: string; query: string; expanded: boolean; onToggle: () => void }) {
   const lines = () => props.value.split("\n");
   const text = "text-sm font-mono text-foreground";
+  // What the search matches in the lines a collapsed value hides, for the button to say.
+  const hidden = () =>
+    matchParts(lines().slice(collapsedLines).join("\n"), props.query).filter((p) => p.match).length;
+  const showAll = () => {
+    const more = hidden() ? ` · ${hidden()} more ${hidden() === 1 ? "match" : "matches"}` : "";
+    return `Show all ${lines().length} lines${more}`;
+  };
   return (
     <If
       when={lines().length > collapsedLines}
@@ -63,7 +115,7 @@ function Value(props: { value: string; query: string; expanded: boolean; onToggl
         <ActionButton
           variant="ghost"
           size="sm"
-          label={props.expanded ? "Show fewer lines" : `Show all ${lines().length} lines`}
+          label={props.expanded ? "Show fewer lines" : showAll()}
           onPress={props.onToggle}
         />
       </View>
@@ -158,11 +210,22 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
                   }
                 >
                   {(items) => (
-                    <View class="flex-row flex-wrap gap-1.5">
-                      <Each of={items()} key="index">
-                        {(item, i) => <Item index={i() + 1} value={item()} query={query()} />}
-                      </Each>
-                    </View>
+                    <If
+                      when={s().key === diffsKey ? s().itemLabels : null}
+                      else={
+                        <View class="flex-row flex-wrap gap-1.5">
+                          <Each of={items()} key="index">
+                            {(item, i) => (
+                              <Item label={s().itemLabels?.[i()] ?? String(i() + 1)} value={item()} query={query()} />
+                            )}
+                          </Each>
+                        </View>
+                      }
+                    >
+                      {(labels) => (
+                        <ChangedKeys groups={items()} labels={labels()} query={query()} onPick={(key) => query.set(key)} />
+                      )}
+                    </If>
                   )}
                 </If>
               </View>

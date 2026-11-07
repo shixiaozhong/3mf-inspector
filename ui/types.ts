@@ -92,6 +92,9 @@ export interface Setting {
   value: string;
   /** A list's items, one per filament or extruder, when it has more than one. */
   items: string[] | null;
+  /** What each item is about, when the list says (`different_settings_to_system`'s "process",
+   * "filament 1"…, "printer"); else the items go by number. */
+  itemLabels: string[] | null;
   changedIn: string[];
 }
 
