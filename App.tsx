@@ -17,6 +17,8 @@ function App() {
   const loading = signal<string | null>(null);
   const dragging = signal(false);
   const tab = signal<TabId>("overview");
+  // A plate the Objects tab shows when it opens (pressed in the Overview), until it has.
+  const plateToShow = signal<number | null>(null);
 
   async function load(path: string) {
     loading.set(path.split("/").pop() ?? path);
@@ -113,10 +115,23 @@ function App() {
             </Tabs>
             <View class="flex-1">
               <If when={tab() === "overview"}>
-                <Overview report={r()} onShowIssues={() => tab.set("issues")} />
+                <Overview
+                  report={r()}
+                  onShowIssues={() => tab.set("issues")}
+                  onShowPlate={(index) => {
+                    plateToShow.set(index);
+                    tab.set("objects");
+                  }}
+                />
               </If>
               <If when={tab() === "objects"}>
-                <Objects objects={r().objects} plates={r().plates} filaments={r().summary.filaments} />
+                <Objects
+                  objects={r().objects}
+                  plates={r().plates}
+                  filaments={r().summary.filaments}
+                  showPlate={plateToShow()}
+                  onShown={() => plateToShow.set(null)}
+                />
               </If>
               <If when={tab() === "settings"}>
                 <Settings settings={r().settings} summary={r().summary} />

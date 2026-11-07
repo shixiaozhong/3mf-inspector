@@ -48,20 +48,25 @@ export function Field(props: { label: string; value: string }) {
   );
 }
 
+/** A section's title, in sentence case as the guides want English UI. */
 export function SectionTitle(props: { title: string }) {
-  return <Text class="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{props.title}</Text>;
+  return (
+    <Text role="header" class="text-sm font-semibold text-foreground">
+      {props.title}
+    </Text>
+  );
 }
 
-/** A plate's image of the archive, loaded natively as a data: URL. */
+/** A plate's image of the archive, loaded natively as a data: URL: a square as wide as its place. */
 export function Thumbnail(props: { path: string; entry: string }) {
   const src = resource(
     () => props.entry,
     (entry) => Inspector.image(props.path, entry),
   );
   return (
-    <View class="size-48 rounded-md bg-muted items-center justify-center overflow-hidden">
+    <View class="w-full aspect-square rounded-md bg-muted items-center justify-center overflow-hidden">
       <If when={src()} else={<Text class="text-xs text-muted-foreground">{src.error() ? "No image" : "…"}</Text>}>
-        {(s) => <Image src={s()} class="size-48 object-contain" />}
+        {(s) => <Image src={s()} class="size-full object-contain" />}
       </If>
     </View>
   );

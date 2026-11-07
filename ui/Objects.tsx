@@ -1,4 +1,4 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View, type ScrollRef } from "nsh";
 import { Collapsible } from "nsh/base";
 import { formatCount, subtypeName, Swatch } from "./common";
 import { Badge, focusRingInset } from "./controls";
@@ -184,15 +184,30 @@ function ColumnHeaders() {
   );
 }
 
-export function Objects(props: { objects: Obj[]; plates: Plate[]; filaments: Filament[] }) {
+export function Objects(props: {
+  objects: Obj[];
+  plates: Plate[];
+  filaments: Filament[];
+  /** A plate to scroll to once its section is laid out (pressed in the Overview). */
+  showPlate?: number | null;
+  /** The plate asked for is in view. */
+  onShown?: () => void;
+}) {
   const groups = () => groupByPlate(props.objects, props.plates);
+  let scroll: ScrollRef | undefined;
   return (
     <If when={props.objects.length > 0} else={<Text class="p-5 text-muted-foreground">No objects.</Text>}>
-      <Scroll class="flex-1" contentClass="pb-5">
+      <Scroll ref={(r) => (scroll = r)} class="flex-1" contentClass="pb-5">
         <Each of={groups()}>
           {(g) => (
             // A plate is a section: its title, then a table of its objects with its own column titles.
-            <View>
+            <View
+              onLayout={(e) => {
+                if (g().plate == null || g().plate?.index !== props.showPlate) return;
+                scroll?.scrollTo({ y: e.bounds.origin.y, animated: false });
+                props.onShown?.();
+              }}
+            >
               <View class="flex-row items-baseline gap-2 px-5 pt-5 pb-2">
                 <Text role="header" class="text-sm font-semibold text-foreground">
                   {plateTitle(g().plate)}

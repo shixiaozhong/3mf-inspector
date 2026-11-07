@@ -4,6 +4,7 @@ import { expect, open, test } from "nsh/test";
 import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import { groupByPlate } from "./ui/Objects";
+import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
 import type { Entry, Obj, Plate } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
@@ -28,7 +29,7 @@ test("starts empty", async () => {
 test("opens a dropped project", async () => {
   const app = await openCube();
   expect(app.texts()).toContain("Plate 1");
-  expect(app.texts()).toContain("FILAMENTS (4)");
+  expect(app.texts()).toContain("Filaments (4)");
   await app.press("Objects (1)");
   expect(app.texts()).toContain("Cube");
 });
@@ -184,6 +185,56 @@ test("objects go by plate, then those on none", () => {
   // Plates in order; twice on a plate counts; an unknown id is skipped; 2 and 4 are on none.
   expect(shape).toEqual([[1, ["o1×1", "o3×1"]], [2, ["o3×2"]], [null, ["o2×1", "o4×1"]]]);
   expect(groupByPlate([obj(1)], [plate(1, [1])]).length).toBe(1);
+});
+
+test("a plate's colors and the project's slice totals", () => {
+  const obj = (id: number, extruder: string): Obj => ({ id, name: "", extruder, faceCount: 0, plates: [], instanceCount: 1, overrides: [], parts: [] });
+  const filaments = [1, 2, 3].map((index) => ({ index, preset: "", kind: "PLA", color: `#${index}${index}${index}` }));
+  const plate = (index: number, ids: number[], slice: Plate["slice"] = null): Plate => ({
+    index, name: "", locked: false, thumbnail: null, filamentMaps: "", slice,
+    instances: ids.map((objectId, i) => ({ objectId, instanceId: i, objectName: "" })),
+  });
+  const slice = (prediction: number | null, weight: number | null, colors: string[] = []): Plate["slice"] => ({
+    prediction, weight, supportUsed: false, outside: false, warnings: [],
+    filaments: colors.map((color, i) => ({ id: String(i + 1), kind: "", color, usedM: "", usedG: "" })),
+  });
+  // Unsliced: the objects' filaments, once each, in filament order.
+  expect(plateColors(plate(1, [2, 1, 2]), [obj(1, "3"), obj(2, "1")], filaments)).toEqual(["#111", "#333"]);
+  // Sliced: what the slice used.
+  expect(plateColors(plate(1, [1], slice(60, 1, ["#abc"])), [obj(1, "3")], filaments)).toEqual(["#abc"]);
+  expect(sliceTotals([plate(1, []), plate(2, [])])).toBeNull();
+  expect(sliceTotals([plate(1, [], slice(3600, 10)), plate(2, [], slice(1800, 2.5))])).toBe("2 plates · 1h 30m · 12.5 g");
+  expect(sliceTotals([plate(1, [], slice(60, null)), plate(2, [])])).toBe("1 of 2 plates · 1m 0s");
+});
+
+test("the Overview's project info: chosen keys as the file has them, empty ones left out", () => {
+  const kv = (key: string, value: string) => ({ key, value });
+  expect(
+    projectInfo([
+      kv("Application", "BambuStudio-02.07.01.62"), kv("BambuStudio:3mfVersion", "1"),
+      kv("Title", "Bear"), kv("Designer", "Malu76"), kv("Description", "<p>long</p>"), kv("License", "[]"),
+      kv("DesignModelId", "US60bb"), kv("DesignRegion", " "), kv("Origin", "original"),
+      kv("Thumbnail_Small", "/Metadata/plate_1_small.png"),
+    ]),
+  ).toEqual([
+    kv("Title", "Bear"), kv("Designer", "Malu76"), kv("Application", "BambuStudio-02.07.01.62"),
+    kv("BambuStudio:3mfVersion", "1"), kv("DesignModelId", "US60bb"), kv("Origin", "original"),
+  ]);
+});
+
+test("the Overview shows the project's key metadata above the plates", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("prusa_tetra.3mf")]);
+  await app.waitFor("text:prusa_tetra.3mf");
+  for (const text of ["Project", "Title", "Tetrahedron", "Application", "PrusaSlicer-2.8.1"]) expect(app.texts()).toContain(text);
+  expect(app.texts()).not.toContain("All metadata (2)");
+});
+
+test("pressing a plate in the Overview shows its objects", async () => {
+  const app = await openCube();
+  await app.press("text:Plate 1");
+  expect(app.texts()).toContain("Faces");
+  expect(app.texts()).toContain("Cube");
 });
 
 test("the Objects tab lists each plate's objects under column headers", async () => {
