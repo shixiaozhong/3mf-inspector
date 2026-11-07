@@ -225,7 +225,8 @@ test("searches settings by words in any order", async () => {
   const app = await openCube();
   await app.press("Settings (21)");
   await app.type("id:search", "height mixed filament");
-  expect(app.texts()).toContain("2 shown");
+  // The list can lag the field on a slow machine (Windows CI): wait for the result.
+  await app.waitFor("text:2 shown");
   expect(app.texts()).toContain("mixed_filament_height_lower_bound");
   expect(app.texts()).not.toContain("mixed_color_layer_height_a");
 });
