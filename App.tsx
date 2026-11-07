@@ -1,15 +1,27 @@
-import { mount, signal, Text, View } from "nsh";
+import { mount, setColorScheme, signal, Storage, Text, View } from "nsh";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
 import { formatBytes } from "./ui/common";
-import { ActionButton, PageTab } from "./ui/controls";
+import { ActionButton, PageTab, SegmentedControl } from "./ui/controls";
 import { Files } from "./ui/Files";
 import { Objects } from "./ui/Objects";
 import { Overview } from "./ui/Overview";
 import { Settings } from "./ui/Settings";
 import type { Report } from "./ui/types";
+import monitorIcon from "./ui/icons/monitor.svg";
+import moonIcon from "./ui/icons/moon.svg";
+import sunIcon from "./ui/icons/sun.svg";
 
 type TabId = "overview" | "objects" | "settings" | "files";
+
+/** How the app looks: the system's appearance, or light or dark whatever the system's. */
+type Appearance = "system" | "light" | "dark";
+const appearances = [
+  { value: "system", label: "System", icon: monitorIcon },
+  { value: "light", label: "Light", icon: sunIcon },
+  { value: "dark", label: "Dark", icon: moonIcon },
+] as const;
+const isAppearance = (v: string | null): v is Appearance => v === "system" || v === "light" || v === "dark";
 
 function App() {
   const report = signal<Report | null>(null);
@@ -19,6 +31,24 @@ function App() {
   const tab = signal<TabId>("overview");
   // A plate the Objects tab shows when it opens (pressed in the Overview), until it has.
   const plateToShow = signal<number | null>(null);
+  // The appearance chosen, kept across launches.
+  const appearance = signal<Appearance>("system");
+  const chooseAppearance = (value: Appearance) => {
+    appearance.set(value);
+    setColorScheme(value);
+    Storage.setItem("appearance", value).catch(() => {});
+  };
+  Storage.getItem("appearance")
+    .then((saved) => {
+      if (isAppearance(saved)) {
+        appearance.set(saved);
+        setColorScheme(saved);
+      }
+    })
+    .catch(() => {});
+  const appearancePicker = () => (
+    <SegmentedControl testID="appearance" options={appearances} value={appearance()} onChange={chooseAppearance} />
+  );
 
   async function load(path: string) {
     loading.set(path.split("/").pop() ?? path);
@@ -67,6 +97,7 @@ function App() {
         when={report()}
         else={
           <View class="flex-1 items-center justify-center p-8">
+            <View class="absolute top-4 end-5">{appearancePicker()}</View>
             <View
               class={`min-w-md items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
             >
@@ -94,6 +125,7 @@ function App() {
                 </If>
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
+              {appearancePicker()}
               <ActionButton label="Open 3MF…" onPress={pick} />
             </View>
             <If when={error()}>

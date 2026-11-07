@@ -26,6 +26,15 @@ test("starts empty", async () => {
   expect(app.texts()).toContain("Open 3MF…");
 });
 
+test("the appearance follows the choice and is kept", async () => {
+  const app = await open("./App.tsx", desktop);
+  for (const label of ["System", "Light", "Dark"]) expect(app.count(`label:${label}`)).toBe(1);
+  await app.press("label:Dark");
+  expect(app.storage()).toMatchObject({ appearance: "dark" });
+  await app.press("label:System");
+  expect(app.storage()).toMatchObject({ appearance: "system" });
+});
+
 test("opens a dropped project", async () => {
   const app = await openCube();
   expect(app.texts()).toContain("Plate 1");

@@ -29,9 +29,12 @@ export function subtypeName(subtype: string): string {
   return subtypeNames[subtype] ?? subtype;
 }
 
-/** A filament color swatch: the color is the file's data, not the theme's. */
+/** A filament color swatch: the color is the file's data, not the theme's. Its ring is the
+ * text's color, faint, so black shows on a dark background and white on a light one. */
 export function Swatch(props: { color: string }) {
-  return <View class="size-4 rounded-full border border-border" style={{ backgroundColor: props.color || "transparent" }} />;
+  return (
+    <View class="size-4 rounded-full border border-foreground/25" style={{ backgroundColor: props.color || "transparent" }} />
+  );
 }
 
 /** A label and a value on one row. */

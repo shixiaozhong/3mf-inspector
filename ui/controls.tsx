@@ -2,7 +2,7 @@
 // theme's tokens (nsh.json) and Tailwind's scale. Pages compose these rather
 // than styling base components themselves.
 import { Image, Text, token, View, type ImageAsset, type InputRef, type TextStyle } from "nsh";
-import { Button, Input, Tab } from "nsh/base";
+import { Button, Input, Tab, Toggle, ToggleGroup } from "nsh/base";
 import closeIcon from "./icons/close.svg";
 
 /* Controls are `select-none`: the window's texts are selectable, and a click on a
@@ -172,6 +172,38 @@ export function Tag(props: {
         {(a) => <IconButton icon={a().icon} label={a().label} onPress={a().onPress} reveal />}
       </If>
     </View>
+  );
+}
+
+/** One choice of a few, side by side as a joined row (an appearance, a view), each an icon of
+ * `ui/icons` whose `label` is its tooltip and what screen readers say: the app keeps the value;
+ * the arrow keys move between the choices, Space and Return choose. */
+export function SegmentedControl<T extends string>(props: {
+  options: readonly { value: T; label: string; icon: ImageAsset }[];
+  value: T;
+  onChange: (value: T) => void;
+  testID?: string;
+}) {
+  return (
+    <ToggleGroup testID={props.testID} class="flex-row rounded-md border border-border overflow-hidden">
+      <Each of={props.options}>
+        {(o) => (
+          <Toggle
+            pressed={props.value === o().value}
+            onChange={() => props.onChange(o().value)}
+            accessibilityLabel={o().label}
+            tooltip={o().label}
+            class={`px-2 py-1.5 select-none hover:bg-muted aria-pressed:bg-muted ${focusRingInset}`}
+          >
+            <Image
+              src={o().icon}
+              class="size-4"
+              style={{ tintColor: token(props.value === o().value ? "foreground" : "muted-foreground") }}
+            />
+          </Toggle>
+        )}
+      </Each>
+    </ToggleGroup>
   );
 }
 
