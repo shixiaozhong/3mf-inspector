@@ -135,7 +135,19 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
   const onlyChanged = signal(false);
   // By key: list cells are reused for other settings.
   const expanded = signal<ReadonlySet<string>>(new Set());
-  let list: ListRef | undefined;
+  // The rows of the two lists: every setting the search matches, and those of them that
+  // differ from the system presets.
+  const matching = computed(() => {
+    const terms = searchTerms(query());
+    return props.settings.filter((s) => matchesAll(terms, s.key, s.value));
+  });
+  const changed = computed(() => matching().filter((s) => s.changedIn.length > 0));
+  const visible = () => (onlyChanged() ? changed() : matching());
+  const changedCount = computed(() => props.settings.filter((s) => s.changedIn.length > 0).length);
+  // One list each, the hidden one kept: switching shows the other where it was left, with
+  // no scrolling (one list given new rows would start again from its top).
+  let allList: ListRef | undefined;
+  let changedList: ListRef | undefined;
   const toggle = (key: string) => {
     const collapsing = expanded().has(key);
     expanded.update((keys) => {
@@ -146,17 +158,21 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
     // Collapsing a long value leaves the list scrolled past it: bring its row back to the
     // top, once the row has its collapsed height.
     if (collapsing) {
+      const list = onlyChanged() ? changedList : allList;
       const index = visible().findIndex((s) => s.key === key);
-      if (index >= 0) requestAnimationFrame(() => list?.scrollToIndex({ index }));
+      if (index >= 0) requestAnimationFrame(() => list?.scrollToIndex({ index, animated: false }));
     }
   };
-  const changedCount = computed(() => props.settings.filter((s) => s.changedIn.length > 0).length);
-  const visible = computed(() => {
-    const terms = searchTerms(query());
-    return props.settings.filter(
-      (s) => (!onlyChanged() || s.changedIn.length > 0) && matchesAll(terms, s.key, s.value),
-    );
-  });
+  const row = (s: () => Setting) => (
+    <SettingRow
+      setting={s()}
+      query={query()}
+      expanded={expanded().has(s().key)}
+      onToggle={() => toggle(s().key)}
+      onPick={(key) => query.set(key)}
+    />
+  );
+  const empty = <Text class="p-5 text-muted-foreground">No setting matches.</Text>;
 
   return (
     <View class="flex-1">
@@ -181,61 +197,78 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
           <Text class="flex-1 text-xs font-medium text-muted-foreground">Value</Text>
           <Text class={`${changedColumn} text-end text-xs font-medium text-muted-foreground`}>Changed in</Text>
         </View>
+        {/* Both lists keep their size and place: one made `hidden` would lay its rows out
+            again at no width, and come back somewhere else. */}
+        <View class="flex-1">
         <List
-          ref={(l) => (list = l)}
-          each={visible()}
+          ref={(l) => (allList = l)}
+          testID="settings"
+          each={matching()}
           keyExtractor={(s) => s.key}
-          class="flex-1"
-          empty={<Text class="p-5 text-muted-foreground">No setting matches.</Text>}
+          class={`absolute inset-0 ${onlyChanged() ? "invisible" : ""}`}
+          empty={empty}
         >
-          {(s) => (
-            <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
-              <HighlightText
-                class={`${keyColumn} text-sm font-mono text-muted-foreground`}
-                style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}
-                tooltip={s().key}
-                text={s().key}
-                query={query()}
-              />
-              <View class="flex-1">
-                <If
-                  when={s().items}
-                  else={
-                    <Value
-                      value={s().value}
-                      query={query()}
-                      expanded={expanded().has(s().key)}
-                      onToggle={() => toggle(s().key)}
-                    />
-                  }
-                >
-                  {(items) => (
-                    <If
-                      when={s().key === diffsKey ? s().itemLabels : null}
-                      else={
-                        <View class="flex-row flex-wrap gap-1.5">
-                          <Each of={items()} key="index">
-                            {(item, i) => (
-                              <Item label={s().itemLabels?.[i()] ?? String(i() + 1)} value={item()} query={query()} />
-                            )}
-                          </Each>
-                        </View>
-                      }
-                    >
-                      {(labels) => (
-                        <ChangedKeys groups={items()} labels={labels()} query={query()} onPick={(key) => query.set(key)} />
-                      )}
-                    </If>
-                  )}
-                </If>
-              </View>
-              <View class={`${changedColumn} flex-row flex-wrap justify-end gap-1`}>
-                <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
-              </View>
-            </View>
-          )}
+          {row}
         </List>
+        <List
+          ref={(l) => (changedList = l)}
+          testID="settings-changed"
+          each={changed()}
+          keyExtractor={(s) => s.key}
+          class={`absolute inset-0 ${onlyChanged() ? "" : "invisible"}`}
+          empty={empty}
+        >
+          {row}
+        </List>
+        </View>
       </If>
+    </View>
+  );
+}
+
+/** One setting: its key, its value (a list's items, the changed keys by source, or text),
+ * and where it differs from the system presets. */
+function SettingRow(props: {
+  setting: Setting;
+  query: string;
+  expanded: boolean;
+  onToggle: () => void;
+  onPick: (key: string) => void;
+}) {
+  const s = () => props.setting;
+  return (
+    <View class="flex-row gap-4 px-5 py-2 border-b border-border items-start">
+      <HighlightText
+        class={`${keyColumn} text-sm font-mono text-muted-foreground`}
+        style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}
+        tooltip={s().key}
+        text={s().key}
+        query={props.query}
+      />
+      <View class="flex-1">
+        <If
+          when={s().items}
+          else={<Value value={s().value} query={props.query} expanded={props.expanded} onToggle={props.onToggle} />}
+        >
+          {(items) => (
+            <If
+              when={s().key === diffsKey ? s().itemLabels : null}
+              else={
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={items()} key="index">
+                    {(item, i) => <Item label={s().itemLabels?.[i()] ?? String(i() + 1)} value={item()} query={props.query} />}
+                  </Each>
+                </View>
+              }
+            >
+              {(labels) => <ChangedKeys groups={items()} labels={labels()} query={props.query} onPick={props.onPick} />}
+            </If>
+          )}
+        </If>
+      </View>
+      <View class={`${changedColumn} flex-row flex-wrap justify-end gap-1`}>
+        <Each of={s().changedIn}>{(c) => <Badge label={c()} tone="info" />}</Each>
+      </View>
     </View>
   );
 }

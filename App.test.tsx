@@ -158,6 +158,20 @@ test("a search field clears with one press", async () => {
   expect(app.count("label:Clear")).toBe(0);
 });
 
+test("changed-only shows just the changed settings, the full list hidden behind it", async () => {
+  const app = await open("./App.tsx", desktop);
+  await app.dropFiles("3MF Inspector", [fixture("cube_changed.3mf")]);
+  await app.waitFor("text:cube_changed.3mf");
+  await app.press("Settings (22)");
+  await app.press("Changed from system (4)");
+  expect(app.texts()).toContain("4 shown");
+  expect(app.texts()).toContain("wall_loops");
+  expect(app.texts()).not.toContain("filament_colour");
+  await app.press("Changed from system (4)");
+  expect(app.texts()).toContain("22 shown");
+  expect(app.texts()).toContain("filament_colour");
+});
+
 test("lists issues", async () => {
   const app = await openCube();
   await app.press("Issues (3)");
