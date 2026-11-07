@@ -49,6 +49,6 @@ nsh package --target macos
 | `ui/Recent.tsx` | The recent files: kept in the app's storage, the start screen's list and the menus' items |
 | `ui/controls.tsx` | The app's styled controls (buttons, fields, tabs, badges, tags, highlighted text), from the theme's tokens (`nsh.json`); pages use these |
 | `App.tsx`, `ui/*.tsx` | The window, tabs and views |
-| `fixtures/` | Test projects copied from the OrcaSlicer repo (`tests/data`, `resources/`), `cube_changed.3mf` (`cube_lines.3mf` with a `different_settings_to_system`), `cube_v2.3mf` (`cube_lines.3mf` with another filament, a setting of its own, a plate name and a second plate, to compare with), and `prusa_tetra.3mf`, a hand-written PrusaSlicer-style 3MF |
+| `fixtures/` | Test projects, all written by `fixtures/generate.py` (`python3 fixtures/generate.py`; the same bytes every run): `cube.3mf` (Snapmaker Orca), `cube_changed.3mf` (with a `different_settings_to_system`), `cube_v2.3mf` (another version of the cube, to compare with), `bambu_plate.3mf` (Bambu Studio, with a plate thumbnail), `geometry_only.3mf` and `prusa_tetra.3mf` (PrusaSlicer). The script says what each one is for |
 
 The 3MF layout follows `src/libslic3r/Format/bbs_3mf.cpp` in Snapmaker Orca.

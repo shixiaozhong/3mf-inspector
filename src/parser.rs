@@ -1192,7 +1192,7 @@ mod tests {
 
     #[test]
     fn reads_orca_project() {
-        let r = fixture("cube_lines.3mf");
+        let r = fixture("cube.3mf");
         assert!(r.summary.application.starts_with("Snapmaker_Orca"));
         assert_eq!(r.summary.format_version, "1");
         assert_eq!(r.summary.filaments.len(), 4);
@@ -1217,7 +1217,7 @@ mod tests {
 
     #[test]
     fn reads_thumbnails_and_slice_info() {
-        let r = fixture("pa_pattern.3mf");
+        let r = fixture("bambu_plate.3mf");
         assert_eq!(r.plates[0].thumbnail.as_deref(), Some("Metadata/plate_1.png"));
         assert!(r.summary.has_project_settings);
         let png = read_entry(Path::new(&r.path),"Metadata/plate_1.png").unwrap();
@@ -1238,7 +1238,7 @@ mod tests {
 
     #[test]
     fn tells_orca_family_from_other_slicers() {
-        assert!(fixture("cube_lines.3mf").summary.orca_family);
+        assert!(fixture("cube.3mf").summary.orca_family);
         assert!(fixture("geometry_only.3mf").summary.orca_family);
         let r = fixture("prusa_tetra.3mf");
         assert!(!r.summary.orca_family);
@@ -1330,7 +1330,7 @@ mod tests {
 
     #[test]
     fn previews_text_and_binary() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/pa_pattern.3mf");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/bambu_plate.3mf");
         let text = preview_entry(&path, "Metadata/project_settings.config").unwrap();
         assert!(!text.binary);
         assert_eq!(text.language, Some("json"));

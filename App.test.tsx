@@ -20,8 +20,8 @@ const fixture = (name: string) => local(`./fixtures/${name}`);
 
 async function openCube() {
   const app = await open("./App.tsx", desktop);
-  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
-  await app.waitFor("text:cube_lines.3mf");
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
+  await app.waitFor("text:cube.3mf");
   return app;
 }
 
@@ -50,30 +50,30 @@ test("the recent menu names a file by its folder too when another has its name",
 
 test("an opened project goes first in the recent files", async () => {
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(["/gone/old.3mf"]) } });
-  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
-  await app.waitFor("text:cube_lines.3mf");
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
+  await app.waitFor("text:cube.3mf");
   await app.waitUntil(() => JSON.parse(app.storage().recent ?? "[]").length === 2);
-  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_lines.3mf"), "/gone/old.3mf"]);
+  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube.3mf"), "/gone/old.3mf"]);
 });
 
 test("the start screen lists the recent files, and one opens with a press", async () => {
-  const recent = [fixturePath("cube_lines.3mf"), "/gone/old.3mf"];
+  const recent = [fixturePath("cube.3mf"), "/gone/old.3mf"];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
   await app.waitFor("text:Recent");
-  expect(app.texts()).toContain("cube_lines.3mf");
+  expect(app.texts()).toContain("cube.3mf");
   expect(app.texts()).toContain("Not found · /gone");
   await app.press("label:old.3mf");
   expect(app.texts()).toContain("Cannot find old.3mf: it was moved or deleted.");
-  await app.press("label:cube_lines.3mf");
+  await app.press("label:cube.3mf");
   await app.waitFor("text:Plate 1");
 });
 
 test("a recent file is removed from the list, or all with Clear", async () => {
-  const recent = [fixturePath("cube_lines.3mf"), "/gone/old.3mf"];
+  const recent = [fixturePath("cube.3mf"), "/gone/old.3mf"];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
   await app.waitFor("text:Recent");
   await app.press("label:Remove from Recent >> nth=0");
-  expect(app.texts()).not.toContain("cube_lines.3mf");
+  expect(app.texts()).not.toContain("cube.3mf");
   expect(JSON.parse(app.storage().recent)).toEqual(["/gone/old.3mf"]);
   await app.press("Clear");
   expect(app.texts()).not.toContain("Recent");
@@ -81,14 +81,14 @@ test("a recent file is removed from the list, or all with Clear", async () => {
 });
 
 test("the header's menu opens a recent file", async () => {
-  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify([fixturePath("pa_pattern.3mf")]) } });
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify([fixturePath("bambu_plate.3mf")]) } });
   await app.waitFor("text:Recent");
-  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf")]);
-  await app.waitFor("text:cube_lines.3mf");
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
+  await app.waitFor("text:cube.3mf");
   await app.press("label:Open Recent");
-  expect(app.menu()?.map((e) => e.label)).toEqual(["cube_lines.3mf", "pa_pattern.3mf", "Clear Menu"]);
-  await app.chooseMenuItem("pa_pattern.3mf");
-  await app.waitFor("text:pa_pattern.3mf");
+  expect(app.menu()?.map((e) => e.label)).toEqual(["cube.3mf", "bambu_plate.3mf", "Clear Menu"]);
+  await app.chooseMenuItem("bambu_plate.3mf");
+  await app.waitFor("text:bambu_plate.3mf");
 });
 
 test("the appearance follows the choice and is kept", async () => {
@@ -173,9 +173,9 @@ test("shows a list value item by item, under column headers", async () => {
 
 test("a multi-line value shows its first lines until expanded", async () => {
   const app = await open("./App.tsx", desktop);
-  await app.dropFiles("3MF Inspector", [fixture("pa_pattern.3mf")]);
-  await app.waitFor("text:pa_pattern.3mf");
-  await app.press("Settings (322)");
+  await app.dropFiles("3MF Inspector", [fixture("bambu_plate.3mf")]);
+  await app.waitFor("text:bambu_plate.3mf");
+  await app.press("Settings (23)");
   await app.type("id:search", "layer_change_gcode");
   // 24 line breaks: 25 lines, 4 of them shown, one text each.
   expect(app.texts()).toContain("Show all 25 lines");
@@ -209,9 +209,9 @@ test("searches settings by words in any order", async () => {
 
 test("a collapsed value says how many matches it hides", async () => {
   const app = await open("./App.tsx", desktop);
-  await app.dropFiles("3MF Inspector", [fixture("pa_pattern.3mf")]);
-  await app.waitFor("text:pa_pattern.3mf");
-  await app.press("Settings (322)");
+  await app.dropFiles("3MF Inspector", [fixture("bambu_plate.3mf")]);
+  await app.waitFor("text:bambu_plate.3mf");
+  await app.press("Settings (23)");
   await app.type("id:search", "layer_change_gcode");
   expect(app.texts()).toContain("Show all 25 lines");
   await app.type("id:search", " g1");
@@ -530,7 +530,7 @@ test("reports a file that is not a 3MF", async () => {
 const report = async (name: string) => JSON.parse(await Inspector.open(fixturePath(name))) as Report;
 
 test("two projects compare plate by plate, objects by name", async () => {
-  const d = compareProjects(await report("cube_v2.3mf"), await report("cube_lines.3mf"));
+  const d = compareProjects(await report("cube_v2.3mf"), await report("cube.3mf"));
   expect(d.plates.map((p) => [p.index, p.status])).toEqual([[1, "changed"], [2, "onlyHere"]]);
   expect(d.plates[0].changes).toEqual([{ label: "Name", here: "Main", there: "—" }]);
   const cube = d.plates[0].objects[0];
@@ -544,7 +544,7 @@ test("two projects compare plate by plate, objects by name", async () => {
 });
 
 test("a project compared with itself has no differences", async () => {
-  const d = compareProjects(await report("cube_lines.3mf"), await report("cube_lines.3mf"));
+  const d = compareProjects(await report("cube.3mf"), await report("cube.3mf"));
   expect(d.plates.every((p) => p.status === "same")).toBe(true);
   expect(diffSummary(d)).toBe("no differences");
 });
@@ -588,7 +588,7 @@ test("parts compare by name: kind, filament, their own settings", () => {
 });
 
 test("the Overview compares the projects' facts side by side", async () => {
-  const sections = compareOverview(await report("cube_v2.3mf"), await report("pa_pattern.3mf"));
+  const sections = compareOverview(await report("cube_v2.3mf"), await report("bambu_plate.3mf"));
   expect(sections.map((s) => s.title)).toEqual(["Project", "Print", "Filaments"]);
   const print = Object.fromEntries(sections[1].rows.map((r) => [r.label, [r.here, r.there]]));
   expect(print.Plates).toEqual(["2", "1"]);
@@ -604,10 +604,10 @@ test("the objects' differences in words", () => {
 });
 
 test("the header compares with a recent file, which goes first in the recent files", async () => {
-  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")];
+  const recent = [fixturePath("cube.3mf"), fixturePath("cube_v2.3mf")];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
   await app.waitFor("text:Recent");
-  await app.press("label:cube_lines.3mf");
+  await app.press("label:cube.3mf");
   await app.waitFor("text:Plate 1");
   await app.press("label:Compare With Recent");
   // The open file is not offered.
@@ -615,30 +615,30 @@ test("the header compares with a recent file, which goes first in the recent fil
   await app.chooseMenuItem("cube_v2.3mf");
   await app.waitFor("text:Stop comparing");
   expect(app.texts()).toContain("Differences");
-  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_v2.3mf"), fixturePath("cube_lines.3mf")]);
+  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_v2.3mf"), fixturePath("cube.3mf")]);
 });
 
 test("two projects dropped together compare", async () => {
   const app = await open("./App.tsx", desktop);
   expect(app.texts()).toContain("Compare two files…");
-  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf"), fixture("cube_v2.3mf")]);
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf"), fixture("cube_v2.3mf")]);
   await app.waitFor("text:Stop comparing");
   expect(app.texts()).toContain("Differences");
   const recent = JSON.parse(app.storage().recent) as string[];
-  expect([...recent].sort()).toEqual([fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")]);
+  expect([...recent].sort()).toEqual([fixturePath("cube.3mf"), fixturePath("cube_v2.3mf")]);
 });
 
 test("three projects dropped together say to choose two", async () => {
   const app = await open("./App.tsx", desktop);
-  await app.dropFiles("3MF Inspector", [fixture("cube_lines.3mf"), fixture("cube_v2.3mf"), fixture("pa_pattern.3mf")]);
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf"), fixture("cube_v2.3mf"), fixture("bambu_plate.3mf")]);
   await app.waitFor("text:Choose two .3mf files to compare, not 3.");
 });
 
 test("a recent file's context menu compares it with another", async () => {
-  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf"), "/gone/old.3mf"];
+  const recent = [fixturePath("cube.3mf"), fixturePath("cube_v2.3mf"), "/gone/old.3mf"];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
   await app.waitFor("text:Recent");
-  await app.rightClick("label:cube_lines.3mf");
+  await app.rightClick("label:cube.3mf");
   expect(app.menu()?.map((e) => `${e.label}${e.disabled ? " (disabled)" : ""}`)).toEqual([
     "Open",
     "Compare With > cube_v2.3mf",
@@ -649,14 +649,14 @@ test("a recent file's context menu compares it with another", async () => {
   await app.chooseMenuItem("Compare With > cube_v2.3mf");
   await app.waitFor("text:Stop comparing");
   // The file right-clicked is the one open.
-  expect(app.texts()).toContain("cube_lines.3mf (this file)");
+  expect(app.texts()).toContain("cube.3mf (this file)");
 });
 
 test("Compare With › Other File… opens nothing until a file is chosen", async () => {
-  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")];
+  const recent = [fixturePath("cube.3mf"), fixturePath("cube_v2.3mf")];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
   await app.waitFor("text:Recent");
-  await app.rightClick("label:cube_lines.3mf");
+  await app.rightClick("label:cube.3mf");
   // Headless, the open dialog is cancelled (or cannot show): either way nothing opens.
   await app.chooseMenuItem("Compare With > Other File…");
   expect(app.texts()).toContain("Compare two files…");
