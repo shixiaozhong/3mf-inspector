@@ -3,6 +3,7 @@
 // than styling base components themselves.
 import { Image, Text, token, View, type ImageAsset, type InputRef, type TextStyle } from "nsh";
 import { Button, Input, Tab } from "nsh/base";
+import closeIcon from "./icons/close.svg";
 
 /* Controls are `select-none`: the window's texts are selectable, and a click on a
  * control's label must press it, not start a text selection. */
@@ -101,7 +102,7 @@ export function ToggleButton(props: {
   );
 }
 
-/** A one-line text field. */
+/** A one-line text field; while it has text, a button at its end clears it and keeps the focus. */
 export function TextField(props: {
   value: string;
   onChange: (value: string) => void;
@@ -111,17 +112,36 @@ export function TextField(props: {
   /** Return reports `onSubmit` and keeps the focus (a search); without it, it leaves the field. */
   onSubmit?: () => void;
 }) {
+  let input: InputRef | undefined;
   return (
-    <Input
-      ref={(r) => props.ref?.(r)}
-      testID={props.testID}
-      class={`flex-1 rounded-md border border-input px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${focusRing}`}
-      placeholder={props.placeholder}
-      value={props.value}
-      onChange={(e) => props.onChange(e.value)}
-      submitBehavior={props.onSubmit ? "submit" : undefined}
-      onSubmit={() => props.onSubmit?.()}
-    />
+    <View class="flex-1 justify-center">
+      <Input
+        ref={(r) => {
+          input = r;
+          props.ref?.(r);
+        }}
+        testID={props.testID}
+        // The end padding keeps long text clear of the clear button.
+        class={`rounded-md border border-input ps-3 pe-8 py-1.5 text-sm text-foreground placeholder:text-muted-foreground ${focusRing}`}
+        placeholder={props.placeholder}
+        value={props.value}
+        onChange={(e) => props.onChange(e.value)}
+        submitBehavior={props.onSubmit ? "submit" : undefined}
+        onSubmit={() => props.onSubmit?.()}
+      />
+      <If when={props.value}>
+        <View class="absolute inset-y-0 end-1.5 justify-center">
+          <IconButton
+            icon={closeIcon}
+            label="Clear"
+            onPress={() => {
+              props.onChange("");
+              input?.focus();
+            }}
+          />
+        </View>
+      </If>
+    </View>
   );
 }
 

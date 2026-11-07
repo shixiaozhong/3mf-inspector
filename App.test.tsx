@@ -147,6 +147,17 @@ test("the keys that differ from system go by source and search for themselves", 
   expect(texts[texts.lastIndexOf("wall_loops") + 1]).toBe("2");
 });
 
+test("a search field clears with one press", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  expect(app.count("label:Clear")).toBe(0);
+  await app.type("id:search", "layer_height");
+  expect(app.texts()).not.toContain("21 shown");
+  await app.press("label:Clear");
+  expect(app.texts()).toContain("21 shown");
+  expect(app.count("label:Clear")).toBe(0);
+});
+
 test("lists issues", async () => {
   const app = await openCube();
   await app.press("Issues (3)");
