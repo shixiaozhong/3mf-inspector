@@ -1,5 +1,5 @@
 import { computed, List, signal, Text, View, type ListRef } from "nsh";
-import { ActionButton, Badge, HighlightText, TextField, ToggleButton } from "./controls";
+import { ActionButton, Badge, HighlightText, matchesAll, searchTerms, TextField, ToggleButton } from "./controls";
 import { Swatch } from "./common";
 import type { Setting, Summary } from "./types";
 
@@ -100,11 +100,9 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
   };
   const changedCount = computed(() => props.settings.filter((s) => s.changedIn.length > 0).length);
   const visible = computed(() => {
-    const q = query().trim().toLowerCase();
+    const terms = searchTerms(query());
     return props.settings.filter(
-      (s) =>
-        (!onlyChanged() || s.changedIn.length > 0) &&
-        (!q || s.key.toLowerCase().includes(q) || s.value.toLowerCase().includes(q)),
+      (s) => (!onlyChanged() || s.changedIn.length > 0) && matchesAll(terms, s.key, s.value),
     );
   });
 
@@ -113,7 +111,7 @@ export function Settings(props: { settings: Setting[]; summary: Summary }) {
       <View class="flex-row items-center gap-3 px-5 py-3 border-b border-border">
         <TextField
           testID="search"
-          placeholder={`Search ${props.settings.length} settings by key or value`}
+          placeholder={`Search ${props.settings.length} settings by key or value; words in any order`}
           value={query()}
           onChange={(q) => query.set(q)}
         />

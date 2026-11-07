@@ -2,7 +2,7 @@
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
 import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
-import { matchParts } from "./ui/controls";
+import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import type { Entry } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
@@ -64,6 +64,17 @@ test("cuts a text where it matches a search", () => {
   expect(cut("aaaa", "aa")).toBe("[aa][aa]");
   expect(cut("PLA, PLA", "pla")).toBe("[PLA], [PLA]");
   expect(cut("0.2", "x")).toBe("0.2");
+  // Every word, in any order; overlapping matches make one.
+  expect(cut("filament_bridge_speed", "speed filament")).toBe("[filament]_bridge_[speed]");
+  expect(cut("layer_height", "lay layer")).toBe("[layer]_height");
+  expect(cut("layer_height", "layer_h height")).toBe("[layer_height]");
+});
+
+test("a search matches what has every word, in key or value", () => {
+  expect(matchesAll(searchTerms(""), "anything")).toBe(true);
+  expect(matchesAll(searchTerms(" Speed  filament "), "filament_bridge_speed", "25")).toBe(true);
+  expect(matchesAll(searchTerms("speed 25"), "filament_bridge_speed", "25, 25")).toBe(true);
+  expect(matchesAll(searchTerms("speed wall"), "filament_bridge_speed", "25")).toBe(false);
 });
 
 test("highlights what a settings search matches", async () => {
@@ -97,6 +108,15 @@ test("a multi-line value shows its first lines until expanded", async () => {
   expect(app.texts()).toContain("Show fewer lines");
   await app.press("Show fewer lines");
   expect(app.texts().length).toBe(collapsed);
+});
+
+test("searches settings by words in any order", async () => {
+  const app = await openCube();
+  await app.press("Settings (21)");
+  await app.type("id:search", "height mixed filament");
+  expect(app.texts()).toContain("2 shown");
+  expect(app.texts()).toContain("mixed_filament_height_lower_bound");
+  expect(app.texts()).not.toContain("mixed_color_layer_height_a");
 });
 
 test("lists issues", async () => {

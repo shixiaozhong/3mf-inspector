@@ -153,19 +153,40 @@ export function Badge(props: { label: string; tone?: BadgeTone }) {
   );
 }
 
-/** `text` cut where it contains `query` (trimmed, ignoring case, as the searches filter):
- * the pieces in order, each marked whether it is a match. No query, one piece. */
+/** The words of a search, lowercase: it matches what contains every one, in any order. */
+export function searchTerms(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** Whether `texts` (a key and its value) together contain every term of `terms`. */
+export function matchesAll(terms: string[], ...texts: string[]): boolean {
+  const lower = texts.map((t) => t.toLowerCase());
+  return terms.every((term) => lower.some((t) => t.includes(term)));
+}
+
+/** `text` cut where it contains a word of `query` (`searchTerms`): the pieces in order,
+ * each marked whether it is a match; overlapping matches make one. No query, one piece. */
 export function matchParts(text: string, query: string): { text: string; match: boolean }[] {
-  const q = query.trim().toLowerCase();
+  const terms = searchTerms(query);
   const lower = text.toLowerCase();
   // A letter whose lowercase has another length would shift every index after it.
-  if (!q || lower.length !== text.length) return [{ text, match: false }];
+  if (terms.length === 0 || lower.length !== text.length) return [{ text, match: false }];
+  const ranges: [number, number][] = [];
+  for (const term of terms) {
+    for (let i = lower.indexOf(term); i !== -1; i = lower.indexOf(term, i + term.length)) {
+      ranges.push([i, i + term.length]);
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
   const parts: { text: string; match: boolean }[] = [];
   let at = 0;
-  for (let i = lower.indexOf(q); i !== -1; i = lower.indexOf(q, i + q.length)) {
-    if (i > at) parts.push({ text: text.slice(at, i), match: false });
-    parts.push({ text: text.slice(i, i + q.length), match: true });
-    at = i + q.length;
+  for (const [from, to] of ranges) {
+    if (to <= at) continue; // inside the match before
+    if (from > at) parts.push({ text: text.slice(at, from), match: false });
+    const last = parts[parts.length - 1];
+    if (from < at && last?.match) last.text += text.slice(at, to);
+    else parts.push({ text: text.slice(from, to), match: true });
+    at = to;
   }
   if (at < text.length || parts.length === 0) parts.push({ text: text.slice(at), match: false });
   return parts;
