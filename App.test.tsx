@@ -37,6 +37,13 @@ test("starts empty", async () => {
   expect(app.texts()).toContain("Open 3MF…");
 });
 
+test("starts on Windows without a native window in headless mode", async () => {
+  const app = await open("./App.tsx", { ...desktop, platform: "windows" });
+  expect(app.texts()).toContain("3MF Inspector");
+  await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
+  await app.waitFor("text:cube.3mf");
+});
+
 // The path the app reports for a fixture: `/…`, or `C:\\…` / `\\…` on Windows (tests run from `asset:`
 // URLs, which `fileURLToPath` leaves as they are).
 const localPath = (relative: string) => {

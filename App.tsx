@@ -1,5 +1,5 @@
-import { computed, effect, mount, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
-import { isAvailable as isDesktop, Menu, type MenuItem } from "nsh/desktop";
+import { computed, effect, mount, platform, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
+import { isAvailable as isDesktop, Menu, Window, type MenuItem } from "nsh/desktop";
 import { homedir } from "os";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
@@ -249,11 +249,20 @@ function App() {
     await Menu.popup(items, at ? { x: at.pagePosition.x, y: at.pagePosition.y + at.bounds.size.height + 4 } : undefined);
   }
 
-  // The menu bar: File › Open… (⌘O) and Open Recent, with the standard app, Edit and Window menus.
+  // Native window chrome and menus follow each desktop's conventions.
   if (isDesktop) {
+    const isMac = platform.os === "macos";
+    effect(() => Window.setTitle(report() ? `${report()!.fileName} — 3MF Inspector` : "3MF Inspector"));
+    if (platform.os === "windows") {
+      try {
+        Inspector.setWindowIcon();
+      } catch (error) {
+        console.warn("Could not set the window icon", error);
+      }
+    }
     effect(() =>
       Menu.setApplicationMenu([
-        {
+        isMac && {
           label: "3MF Inspector",
           submenu: [
             { role: "about" },
@@ -278,23 +287,36 @@ function App() {
               submenu: recentMenu(comparable(), missing(), compareActions, home),
             },
             { type: "separator" },
-            { role: "close" },
+            isMac ? { role: "close" } : { role: "quit", label: t().menu.exit },
           ],
         },
         {
           label: t().menu.edit,
           submenu: [
-            { role: "undo" },
-            { role: "redo" },
+            { role: "undo", label: t().menu.undo },
+            { role: "redo", label: t().menu.redo },
             { type: "separator" },
-            { role: "cut" },
-            { role: "copy" },
-            { role: "paste" },
-            { role: "selectAll" },
+            { role: "cut", label: t().menu.cut },
+            { role: "copy", label: t().menu.copy },
+            { role: "paste", label: t().menu.paste },
+            { role: "selectAll", label: t().menu.selectAll },
           ],
         },
-        { label: t().menu.view, submenu: [{ label: t().menu.language, submenu: languageItems() }] },
         {
+          label: t().menu.view,
+          submenu: [
+            { label: t().menu.language, submenu: languageItems() },
+            {
+              label: t().menu.appearance,
+              submenu: appearances().map(({ value, label }) => ({
+                label, checked: appearance() === value, onSelect: () => chooseAppearance(value),
+              })),
+            },
+            !isMac && { type: "separator" },
+            !isMac && { role: "toggleFullScreen", label: t().menu.fullScreen, shortcut: "f11" },
+          ],
+        },
+        isMac && {
           label: t().menu.window,
           submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "toggleFullScreen" }],
         },

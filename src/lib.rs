@@ -4,6 +4,8 @@
 //! `.nsh/types/3mf-inspector/native.d.ts`.
 
 pub mod parser;
+#[cfg(windows)]
+mod windows;
 
 use std::path::PathBuf;
 
@@ -22,6 +24,13 @@ pub struct Inspector;
 
 #[module]
 impl Inspector {
+    /// Sets the Windows title-bar and task-switcher icons, including development runs.
+    pub fn set_window_icon() -> Result<(), String> {
+        #[cfg(windows)]
+        windows::set_icon()?;
+        Ok(())
+    }
+
     /// Shows the system's open dialog for a .3mf file: its path, or null when cancelled.
     pub async fn pick() -> Result<Option<String>, JsError> {
         let dialog = OpenDialog::files().title("Open a 3MF project").filter(FileFilter::new("3MF project", ["3mf"]));
