@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, View, type InputRef, type ListRef, type Signal, type ViewRef } from "nsh";
+import { cleanup, computed, effect, Image, keymap, List, resource, signal, Text, token, View, type InputRef, type ListRef, type Signal, type ViewRef } from "nsh";
 import { Button, Editor, ResizablePanel, ResizablePanelGroup, type EditorRef, type EditorSearchResult } from "nsh/base";
 import { Inspector, type FilePreview } from "3mf-inspector/native";
 import { formatBytes } from "./common";
@@ -10,13 +10,18 @@ import collapseAllIcon from "./icons/collapse-all.svg";
 import expandAllIcon from "./icons/expand-all.svg";
 import type { Entry } from "./types";
 
+/** An image of the archive, on the thumbnails' light ground once it shows (a black model stays
+ * visible in dark mode); its "Reading…" or error on the theme's, where muted text reads. */
 function ImagePreview(props: { path: string; entry: string }) {
   const src = resource(
     () => ({ path: props.path, entry: props.entry }),
     (s) => Inspector.image(s.path, s.entry),
   );
   return (
-    <View class="flex-1 items-center justify-center p-4 bg-muted">
+    <View
+      class="flex-1 items-center justify-center p-4 bg-muted"
+      style={{ backgroundColor: src() ? token("thumbnail") : undefined }}
+    >
       <If when={src()} else={<Text class="text-sm text-muted-foreground">{src.error() ? `Cannot show image: ${src.error()}` : "Reading…"}</Text>}>
         {(s) => <Image src={s()} class="size-full" style={{ objectFit: "contain" }} />}
       </If>
