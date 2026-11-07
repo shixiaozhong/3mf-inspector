@@ -24,9 +24,7 @@ pub struct Inspector;
 impl Inspector {
     /// Shows the system's open dialog for a .3mf file: its path, or null when cancelled.
     pub async fn pick() -> Result<Option<String>, JsError> {
-        let dialog = OpenDialog::files()
-            .title("Open a 3MF project")
-            .filter(FileFilter::new("3MF project", ["3mf"]));
+        let dialog = OpenDialog::files().title("Open a 3MF project").filter(FileFilter::new("3MF project", ["3mf"]));
         let picked = pick_paths(dialog).await.map_err(JsError::Error)?;
         Ok(picked.and_then(|paths| paths.into_iter().next()).map(|p| p.display().to_string()))
     }
@@ -77,8 +75,7 @@ impl Inspector {
     pub async fn open(path: String) -> Result<String, JsError> {
         let path = local_path(&path);
         blocking(move || {
-            parser::inspect(&path)
-                .and_then(|report| serde_json::to_string(&report).map_err(|e| e.to_string()))
+            parser::inspect(&path).and_then(|report| serde_json::to_string(&report).map_err(|e| e.to_string()))
         })
         .await
         .map_err(|e| JsError::Error(e.to_string()))?
@@ -97,11 +94,7 @@ impl Inspector {
             binary: preview.binary,
             text: preview.text,
             language: preview.language.map(str::to_owned),
-            folds: preview
-                .folds
-                .into_iter()
-                .map(|(start_line, end_line)| Fold { start_line, end_line })
-                .collect(),
+            folds: preview.folds.into_iter().map(|(start_line, end_line)| Fold { start_line, end_line }).collect(),
         })
     }
 
@@ -144,19 +137,25 @@ pub struct Fold {
 }
 
 fn newest_first(paths: Vec<String>) -> Vec<String> {
-    let mut dated: Vec<_> = paths
-        .into_iter()
-        .map(|p| (std::fs::metadata(local_path(&p)).and_then(|m| m.modified()).ok(), p))
-        .collect();
-    // `None` sorts before any time: reversed, it goes last.
-    dated.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut dated: Vec<_> =
+        paths.into_iter().map(|p| (std::fs::metadata(local_path(&p)).and_then(|m| m.modified()).ok(), p)).collect();
+    // `None` sorts before any time: reversed, it goes last. Stable: equals keep their order.
+    dated.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
     dated.into_iter().map(|(_, p)| p).collect()
 }
 
 /// `file:///a%20b.3mf` or `/a b.3mf` → `/a b.3mf`.
 fn local_path(input: &str) -> PathBuf {
+    PathBuf::from(url_to_path(input, cfg!(windows)))
+}
+
+/// A `file:` URL's path, decoded (`file:///a%20b.3mf` → `/a b.3mf`); anything else as it is. On
+/// Windows a drive's URL (`file:///C:/a.3mf`) is `C:\a.3mf` and a share's (`file://nas/s/a.3mf`)
+/// `\\nas\s\a.3mf`, with the separators the system's dialog gives, so a file dropped and the same
+/// file picked are one recent file.
+fn url_to_path(input: &str, windows: bool) -> String {
     let Some(rest) = input.strip_prefix("file://") else {
-        return PathBuf::from(input);
+        return input.to_owned();
     };
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
     let bytes = rest.as_bytes();
@@ -174,12 +173,27 @@ fn local_path(input: &str) -> PathBuf {
         out.push(bytes[i]);
         i += 1;
     }
-    PathBuf::from(String::from_utf8_lossy(&out).into_owned())
+    let path = String::from_utf8_lossy(&out).into_owned();
+    if !windows {
+        return path;
+    }
+    let drive = path.len() >= 3
+        && path.as_bytes()[0] == b'/'
+        && path.as_bytes()[1].is_ascii_alphabetic()
+        && path.as_bytes()[2] == b':';
+    let path = if drive {
+        path[1..].to_owned()
+    } else if path.starts_with('/') {
+        path
+    } else {
+        format!("//{path}")
+    };
+    path.replace('/', "\\")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{local_path, newest_first};
+    use super::{local_path, newest_first, url_to_path};
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
 
@@ -204,5 +218,15 @@ mod tests {
         assert_eq!(local_path("file:///tmp/a%20b.3mf"), PathBuf::from("/tmp/a b.3mf"));
         assert_eq!(local_path("file:///tmp/G%C3%A4r.3mf"), PathBuf::from("/tmp/Gär.3mf"));
         assert_eq!(local_path("/plain/path.3mf"), PathBuf::from("/plain/path.3mf"));
+    }
+
+    #[test]
+    fn decodes_windows_file_urls() {
+        assert_eq!(url_to_path("file:///C:/Users/a/My%20cube.3mf", true), r"C:\Users\a\My cube.3mf");
+        assert_eq!(url_to_path("file://localhost/D:/p.3mf", true), r"D:\p.3mf");
+        assert_eq!(url_to_path("file://nas/share/p.3mf", true), r"\\nas\share\p.3mf");
+        assert_eq!(url_to_path(r"C:\plain\p.3mf", true), r"C:\plain\p.3mf");
+        // Elsewhere a URL's path stays as it is.
+        assert_eq!(url_to_path("file:///C:/p.3mf", false), "/C:/p.3mf");
     }
 }

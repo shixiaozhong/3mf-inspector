@@ -223,15 +223,11 @@ struct ModelObject {
 pub fn inspect(path: &Path) -> Result<Report, String> {
     let file = File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
     let file_size = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut zip = ZipArchive::new(BufReader::new(file))
-        .map_err(|e| format!("not a 3MF (zip) archive: {e}"))?;
+    let mut zip = ZipArchive::new(BufReader::new(file)).map_err(|e| format!("not a 3MF (zip) archive: {e}"))?;
 
     let mut report = Report {
         path: path.display().to_string(),
-        file_name: path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        file_name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         file_size,
         ..Default::default()
     };
@@ -344,10 +340,9 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
         let fallback = format!("Metadata/plate_{}.png", plate.index);
         match plate.thumbnail.take() {
             Some(t) if names.contains(&t) => plate.thumbnail = Some(t),
-            Some(t) => issues.push(warning(format!(
-                "Plate {} names thumbnail {t}, which is not in the archive",
-                plate.index
-            ))),
+            Some(t) => {
+                issues.push(warning(format!("Plate {} names thumbnail {t}, which is not in the archive", plate.index)))
+            }
             None => {}
         }
         if plate.thumbnail.is_none() && names.contains(&fallback) {
@@ -360,11 +355,9 @@ pub fn inspect(path: &Path) -> Result<Report, String> {
     report.summary.plate_count = report.plates.len();
     report.summary.object_count = report.objects.len();
     report.summary.triangle_count = report.objects.iter().map(|o| o.face_count).sum();
-    report.summary.sliced = report
-        .plates
-        .iter()
-        .any(|p| p.slice.as_ref().is_some_and(|s| s.prediction.unwrap_or(0.0) > 0.0))
-        || names.iter().any(|n| n.ends_with(".gcode"));
+    report.summary.sliced =
+        report.plates.iter().any(|p| p.slice.as_ref().is_some_and(|s| s.prediction.unwrap_or(0.0) > 0.0))
+            || names.iter().any(|n| n.ends_with(".gcode"));
 
     let mut seen = HashSet::new();
     issues.retain(|i| seen.insert(i.message.clone()));
@@ -477,7 +470,9 @@ fn xml_folds(text: &str) -> Vec<(u32, u32)> {
     let mut stack: Vec<(&[u8], u32)> = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
-        let Some(off) = memchr::memchr(b'<', &bytes[i..]) else { break };
+        let Some(off) = memchr::memchr(b'<', &bytes[i..]) else {
+            break;
+        };
         let start = i + off;
         let rest = &bytes[start..];
         if rest.starts_with(b"<!--") {
@@ -563,11 +558,17 @@ fn entry_kind(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
     if lower.ends_with(".model") {
         "model"
-    } else if lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp") {
+    } else if lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp")
+    {
         "image"
     } else if lower.ends_with(".gcode") || lower.ends_with(".gcode.md5") {
         "gcode"
-    } else if lower.ends_with(".config") || lower.ends_with(".json") || lower.ends_with(".xml") || lower.ends_with(".rels") || lower.ends_with(".txt") {
+    } else if lower.ends_with(".config")
+        || lower.ends_with(".json")
+        || lower.ends_with(".xml")
+        || lower.ends_with(".rels")
+        || lower.ends_with(".txt")
+    {
         "config"
     } else {
         "other"
@@ -597,7 +598,9 @@ fn lenient_xml(xml: &str) -> Cow<'_, str> {
             Err(roxmltree::Error::UnknownNamespace(prefix, _)) => prefix,
             _ => break,
         };
-        let Some(at) = root_name_end(&text) else { break };
+        let Some(at) = root_name_end(&text) else {
+            break;
+        };
         let declaration = format!(r#" xmlns:{prefix}="urn:3mf-inspector:undeclared:{prefix}""#);
         text.to_mut().insert_str(at, &declaration);
     }
@@ -643,11 +646,8 @@ fn read_model<R: Read + Seek>(zip: &mut ZipArchive<R>, names: &HashSet<String>, 
 
     // Triangles of the sub-models the components point to.
     let mut sub_counts: HashMap<(String, u32), u64> = HashMap::new();
-    let mut sub_files: Vec<String> = info
-        .objects
-        .values()
-        .flat_map(|o| o.components.iter().filter_map(|(p, _)| p.clone()))
-        .collect();
+    let mut sub_files: Vec<String> =
+        info.objects.values().flat_map(|o| o.components.iter().filter_map(|(p, _)| p.clone())).collect();
     sub_files.sort();
     sub_files.dedup();
     for file in &sub_files {
@@ -691,10 +691,8 @@ fn read_main_model<R: Read + Seek>(zip: &mut ZipArchive<R>, issues: &mut Vec<Iss
                 }
                 b"object" => {
                     let id = attr(&e, b"id").and_then(|v| v.parse().ok()).unwrap_or(0);
-                    info.objects.insert(
-                        id,
-                        ModelObject { name: attr(&e, b"name").unwrap_or_default(), ..Default::default() },
-                    );
+                    info.objects
+                        .insert(id, ModelObject { name: attr(&e, b"name").unwrap_or_default(), ..Default::default() });
                     current = Some(id);
                 }
                 b"triangle" => {
@@ -717,10 +715,10 @@ fn read_main_model<R: Read + Seek>(zip: &mut ZipArchive<R>, issues: &mut Vec<Iss
                 _ => {}
             },
             Ok(Event::Text(t)) => {
-                if meta_key.is_some() {
-                    if let Some(kv) = info.metadata.last_mut() {
-                        kv.value.push_str(&t.unescape().map(|v| v.into_owned()).unwrap_or_default());
-                    }
+                if meta_key.is_some()
+                    && let Some(kv) = info.metadata.last_mut()
+                {
+                    kv.value.push_str(&t.unescape().map(|v| v.into_owned()).unwrap_or_default());
                 }
             }
             Ok(Event::End(e)) => match e.local_name().as_ref() {
@@ -798,10 +796,14 @@ fn fill_settings(report: &mut Report, settings: &serde_json::Map<String, Value>,
     let kinds = string_list(settings.get("filament_type"));
     if !settings.is_empty() {
         // Lists the file leaves out are taken from the presets; only the ones it has must agree.
-        let lens: Vec<(&str, usize)> = [("filament_settings_id", presets.len()), ("filament_colour", colors.len()), ("filament_type", kinds.len())]
-            .into_iter()
-            .filter(|(k, _)| settings.contains_key(*k))
-            .collect();
+        let lens: Vec<(&str, usize)> = [
+            ("filament_settings_id", presets.len()),
+            ("filament_colour", colors.len()),
+            ("filament_type", kinds.len()),
+        ]
+        .into_iter()
+        .filter(|(k, _)| settings.contains_key(*k))
+        .collect();
         let max = lens.iter().map(|(_, n)| *n).max().unwrap_or(0);
         if lens.iter().any(|(_, n)| *n != max) {
             let detail = lens.iter().map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join(", ");
@@ -886,10 +888,8 @@ fn read_model_settings(doc: &roxmltree::Document, report: &mut Report) {
     for node in root.children().filter(|n| n.is_element()) {
         match node.tag_name().name() {
             "object" => {
-                let mut obj = Object {
-                    id: node.attribute("id").and_then(|v| v.parse().ok()).unwrap_or(0),
-                    ..Default::default()
-                };
+                let mut obj =
+                    Object { id: node.attribute("id").and_then(|v| v.parse().ok()).unwrap_or(0), ..Default::default() };
                 for child in node.children().filter(|n| n.is_element()) {
                     match child.tag_name().name() {
                         "metadata" => {
@@ -1009,11 +1009,8 @@ fn complete_objects(report: &mut Report, model: &ModelInfo, issues: &mut Vec<Iss
         match model.objects.get(&obj.id) {
             Some(mo) => {
                 if obj.face_count == 0 {
-                    obj.face_count = if mo.triangles > 0 {
-                        mo.triangles
-                    } else {
-                        obj.parts.iter().map(|p| p.face_count).sum()
-                    };
+                    obj.face_count =
+                        if mo.triangles > 0 { mo.triangles } else { obj.parts.iter().map(|p| p.face_count).sum() };
                 }
                 if obj.name.is_empty() {
                     obj.name = mo.name.clone();
@@ -1028,10 +1025,10 @@ fn complete_objects(report: &mut Report, model: &ModelInfo, issues: &mut Vec<Iss
         if obj.name.is_empty() {
             obj.name = format!("Object {}", obj.id);
         }
-        if let [part] = obj.parts.as_mut_slice() {
-            if part.face_count == 0 {
-                part.face_count = obj.face_count;
-            }
+        if let [part] = obj.parts.as_mut_slice()
+            && part.face_count == 0
+        {
+            part.face_count = obj.face_count;
         }
         obj.instance_count = model.build_items.iter().filter(|&&id| id == obj.id).count();
     }
@@ -1124,13 +1121,19 @@ fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
             check_extruder(&obj.extruder, filaments, &format!("Object \"{}\"", obj.name), issues);
             for part in &obj.parts {
                 if let Some(kv) = part.overrides.iter().find(|kv| kv.key == "extruder") {
-                    check_extruder(&kv.value, filaments, &format!("Part \"{}\" of \"{}\"", part.name, obj.name), issues);
+                    check_extruder(
+                        &kv.value,
+                        filaments,
+                        &format!("Part \"{}\" of \"{}\"", part.name, obj.name),
+                        issues,
+                    );
                 }
             }
         }
         for part in &obj.parts {
             if !part.repairs.is_empty() {
-                let detail = part.repairs.iter().map(|kv| format!("{} {}", kv.value, kv.key)).collect::<Vec<_>>().join(", ");
+                let detail =
+                    part.repairs.iter().map(|kv| format!("{} {}", kv.value, kv.key)).collect::<Vec<_>>().join(", ");
                 issues.push(warning(format!("Part \"{}\" of \"{}\" was repaired: {detail}", part.name, obj.name)));
             }
         }
@@ -1146,10 +1149,7 @@ fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
         if filaments > 0 && !plate.filament_maps.is_empty() {
             let n = plate.filament_maps.split_whitespace().count();
             if n < filaments {
-                issues.push(warning(format!(
-                    "Plate {} maps {n} filaments, the project has {filaments}",
-                    plate.index
-                )));
+                issues.push(warning(format!("Plate {} maps {n} filaments, the project has {filaments}", plate.index)));
             }
         }
         if let Some(slice) = &plate.slice {
@@ -1164,10 +1164,10 @@ fn check_consistency(report: &mut Report, issues: &mut Vec<Issue>) {
 }
 
 fn check_extruder(value: &str, filaments: usize, what: &str, issues: &mut Vec<Issue>) {
-    if let Ok(n) = value.parse::<usize>() {
-        if n > filaments {
-            issues.push(error(format!("{what} uses filament {n}, the project has {filaments}")));
-        }
+    if let Ok(n) = value.parse::<usize>()
+        && n > filaments
+    {
+        issues.push(error(format!("{what} uses filament {n}, the project has {filaments}")));
     }
 }
 
@@ -1220,11 +1220,12 @@ mod tests {
         let r = fixture("bambu_plate.3mf");
         assert_eq!(r.plates[0].thumbnail.as_deref(), Some("Metadata/plate_1.png"));
         assert!(r.summary.has_project_settings);
-        let png = read_entry(Path::new(&r.path),"Metadata/plate_1.png").unwrap();
+        let png = read_entry(Path::new(&r.path), "Metadata/plate_1.png").unwrap();
         assert_eq!(&png[1..4], b"PNG");
         // Written by Bambu Studio: a note says Snapmaker Orca may convert its settings.
         assert!(r.issues.iter().any(|i| i.level == Level::Info
-            && i.message == "Written by BambuStudio-01.07.03.04, not Snapmaker Orca: settings may be converted on load"));
+            && i.message
+                == "Written by BambuStudio-01.07.03.04, not Snapmaker Orca: settings may be converted on load"));
     }
 
     #[test]
@@ -1246,7 +1247,9 @@ mod tests {
         let messages: Vec<_> = r.issues.iter().map(|i| i.message.as_str()).collect();
         assert_eq!(
             messages,
-            ["Written by PrusaSlicer-2.8.1, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"]
+            [
+                "Written by PrusaSlicer-2.8.1, not an Orca-family slicer: only the archive, the geometry and the 3MF checks are read"
+            ]
         );
     }
 
@@ -1319,7 +1322,10 @@ mod tests {
         let (mut report, mut issues) = (Report::default(), Vec::new());
         fill_settings(&mut report, &settings, &mut issues);
         let messages: Vec<_> = issues.iter().map(|i| i.message.as_str()).collect();
-        assert_eq!(messages, ["different_settings_to_system lists wall_loops (process) but project_settings has no such key"]);
+        assert_eq!(
+            messages,
+            ["different_settings_to_system lists wall_loops (process) but project_settings has no such key"]
+        );
     }
 
     #[test]

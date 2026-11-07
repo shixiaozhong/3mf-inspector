@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Only stale PR runs are cancelled; every commit on main gets its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The CLI the app is built and tested with; update with nsh-core and nsh-base in Cargo.toml.
+  NSH_VERSION: v0.4.0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rust:
+    name: Linux Rust and fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: stable-ubuntu-24.04
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Parser tests
+        run: cargo test --locked --no-fail-fast
+      # The test projects are written by a script: they must be what it writes now.
+      - name: Fixtures are up to date
+        run: |
+          python3 -I fixtures/generate.py
+          git diff --exit-code -- fixtures/
+
+  app:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS app (nsh check, build, test)
+            os: macos-15
+          # Git's default core.autocrlf=true on Windows runners is kept on purpose: sources and the
+          # fixtures script then check out with CRLF, as on a typical Windows machine.
+          - name: Windows app (nsh check, build, test)
+            os: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: stable-${{ matrix.os }}
+      # The release's own install script, so the install is pinned as well as the version.
+      - name: Install nsh (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install nsh (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $script = Invoke-RestMethod "https://github.com/longbridge/nsh/releases/download/$env:NSH_VERSION/install.ps1"
+          Invoke-Expression $script
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:LOCALAPPDATA 'nsh\bin')
+      - name: nsh version
+        run: nsh --version
+      # cargo check, then the TSX type check against the declarations generated from Rust.
+      - name: Check
+        run: nsh check
+      # Every warning is a finding: undocumented exports, unknown classes.
+      - name: Build
+        run: |
+          nsh build 2>&1 | tee build.log
+          if grep -qi "warn" build.log; then echo "::error::nsh build warned"; exit 1; fi
+      # cargo test, then the headless UI tests (*.test.tsx).
+      - name: Test
+        run: nsh test
+      # With CRLF sources the script must still write the same bytes.
+      - name: Fixtures are up to date
+        if: runner.os == 'Windows'
+        run: |
+          python -I fixtures/generate.py
+          git diff --exit-code -- fixtures/

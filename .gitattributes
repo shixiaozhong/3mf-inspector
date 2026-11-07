@@ -1,0 +1,2 @@
+# Test projects are zip archives: never convert line endings in them (Windows checks out with CRLF).
+*.3mf binary

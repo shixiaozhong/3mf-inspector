@@ -123,7 +123,7 @@ function App() {
 
   /** Opens `path`: whether it opened. */
   async function load(path: string): Promise<boolean> {
-    loading.set(path.split("/").pop() ?? path);
+    loading.set(splitPath(path).name);
     error.set(null);
     try {
       const opened = JSON.parse(await Inspector.open(path)) as Report;

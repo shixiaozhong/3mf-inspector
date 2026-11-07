@@ -30,11 +30,14 @@ export function saveRecent(list: readonly string[]) {
   Storage.setItem(key, JSON.stringify(list)).catch(() => {});
 }
 
-/** A path's file name and the folder it is in, `~` for the home folder `home`. */
+/** A path's file name and the folder it is in, `~` for the home folder `home`. Either separator
+ * (`/`, or Windows' `\`); a drive's top folder keeps its separator (`C:\`), as `/` does. */
 export function splitPath(path: string, home?: string): { name: string; folder: string } {
-  const cut = path.lastIndexOf("/");
-  let folder = cut > 0 ? path.slice(0, cut) : "/";
-  if (home && (folder === home || folder.startsWith(`${home}/`))) folder = `~${folder.slice(home.length)}`;
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  let folder = cut > 0 ? path.slice(0, cut) : path.slice(0, cut + 1);
+  if (/^[A-Za-z]:$/.test(folder)) folder += path[cut];
+  const under = (sep: string) => folder.startsWith(`${home}${sep}`);
+  if (home && (folder === home || under("/") || under("\\"))) folder = `~${folder.slice(home.length)}`;
   return { name: path.slice(cut + 1), folder };
 }
 

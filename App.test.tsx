@@ -2,6 +2,7 @@
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
 import { Inspector } from "3mf-inspector/native";
+import { platform } from "os";
 import { compareOverview, compareProjects, diffSummary, objectChanges } from "./ui/compare";
 import { objectsInWords } from "./ui/OverviewCompare";
 import { buildTree, byName, treeKeyAction, visibleRows } from "./ui/Files";
@@ -31,7 +32,12 @@ test("starts empty", async () => {
   expect(app.texts()).toContain("Open 3MF…");
 });
 
-const fixturePath = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
+// The path the app reports for a fixture: `/…`, or `C:\\…` on Windows (tests run from `asset:`
+// URLs, which `fileURLToPath` leaves as they are).
+const fixturePath = (name: string) => {
+  const path = decodeURIComponent(new URL(`./fixtures/${name}`, import.meta.url).pathname);
+  return platform() === "win32" ? path.replace(/^\/([A-Za-z]:)/, "$1").replaceAll("/", "\\") : path;
+};
 const noActions = { onOpen() {}, onRemove() {}, onClear() {} };
 
 test("the recent files: newest first, once, ten at most", () => {
@@ -40,6 +46,9 @@ test("the recent files: newest first, once, ten at most", () => {
   expect(withRecent(ten, "/p/new.3mf")).toEqual(["/p/new.3mf", ...ten.slice(0, 9)]);
   expect(splitPath("/Users/me/prints/a.3mf", "/Users/me")).toEqual({ name: "a.3mf", folder: "~/prints" });
   expect(splitPath("/a.3mf")).toEqual({ name: "a.3mf", folder: "/" });
+  expect(splitPath("C:\\Users\\me\\prints\\a.3mf", "C:\\Users\\me")).toEqual({ name: "a.3mf", folder: "~\\prints" });
+  expect(splitPath("C:\\a.3mf")).toEqual({ name: "a.3mf", folder: "C:\\" });
+  expect(splitPath("\\\\nas\\share\\a.3mf")).toEqual({ name: "a.3mf", folder: "\\\\nas\\share" });
 });
 
 test("the recent menu names a file by its folder too when another has its name", () => {
