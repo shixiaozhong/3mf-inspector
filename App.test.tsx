@@ -1,7 +1,7 @@
 // `nsh test` runs this headless after `cargo test`: drop fixtures on the app
 // and check what it shows.
 import { expect, open, test } from "nsh/test";
-import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
+import { buildTree, byName, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
 import { extras, faces, groupByPlate } from "./ui/Objects";
 import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
@@ -385,6 +385,14 @@ test("the preview's icon buttons have names", async () => {
   await app.press("label:Regular expression");
   await app.press("label:Close preview");
   await app.waitUntil(() => !app.texts().includes("Aa"));
+});
+
+test("the file tree counts numbers by value, and sums each folder's sizes", () => {
+  const entry = (name: string, size = 1): Entry => ({ name, size, compressedSize: size / 2, kind: "other" });
+  const tree = buildTree(["M/pick_10.png", "M/pick_2.png", "M/pick_1.png", "M/plate_1.png"].map((n) => entry(n, 4)));
+  expect(tree[0].folder?.children.map((r) => r.label)).toEqual(["pick_1.png", "pick_2.png", "pick_10.png", "plate_1.png"]);
+  expect(tree[0].folder).toMatchObject({ count: 4, size: 16, compressed: 8 });
+  expect(["a10", "a9", "a", "b1", "a09", "a1b"].sort(byName)).toEqual(["a", "a1b", "a9", "a09", "a10", "b1"]);
 });
 
 test("the arrow keys move through the file tree", () => {

@@ -192,14 +192,28 @@ export interface Row {
   id: string;
   label: string;
   depth: number;
-  /** A folder's files, all levels down, and their size. */
-  folder?: { count: number; size: number; children: Row[] };
+  /** A folder's files, all levels down, and their size and compressed size. */
+  folder?: { count: number; size: number; compressed: number; children: Row[] };
   entry?: Entry;
 }
 
-/** The archive's entries as folders and files, folders first, each by name. */
+/** Names in the order people count: "pick_2" before "pick_10". Runs of digits compare by value,
+ * the rest as text (QuickJS's `localeCompare` takes no `numeric` option). */
+export function byName(a: string, b: string): number {
+  const runs = (s: string) => s.match(/\d+|\D+/g) ?? [];
+  const [x, y] = [runs(a), runs(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const [p, q] = [x[i], y[i]];
+    const numbers = /^\d/.test(p) && /^\d/.test(q);
+    const order = numbers ? Number(p) - Number(q) || p.length - q.length : p.localeCompare(q);
+    if (order !== 0) return order;
+  }
+  return x.length - y.length;
+}
+
+/** The archive's entries as folders and files, folders first, each by name (numbers by value). */
 export function buildTree(entries: Entry[]): Row[] {
-  const root: Row = { id: "", label: "", depth: -1, folder: { count: 0, size: 0, children: [] } };
+  const root: Row = { id: "", label: "", depth: -1, folder: { count: 0, size: 0, compressed: 0, children: [] } };
   const dirs = new Map<string, Row>([["", root]]);
   for (const e of entries) {
     const parts = e.name.split("/");
@@ -209,18 +223,24 @@ export function buildTree(entries: Entry[]): Row[] {
       prefix += `${dir}/`;
       let row = dirs.get(prefix);
       if (!row) {
-        row = { id: `dir:${prefix}`, label: dir, depth: parent.depth + 1, folder: { count: 0, size: 0, children: [] } };
+        row = {
+          id: `dir:${prefix}`,
+          label: dir,
+          depth: parent.depth + 1,
+          folder: { count: 0, size: 0, compressed: 0, children: [] },
+        };
         dirs.set(prefix, row);
         parent.folder!.children.push(row);
       }
       row.folder!.count++;
       row.folder!.size += e.size;
+      row.folder!.compressed += e.compressedSize;
       parent = row;
     }
     parent.folder!.children.push({ id: e.name, label: parts[parts.length - 1], depth: parent.depth + 1, entry: e });
   }
   for (const row of dirs.values()) {
-    row.folder!.children.sort((a, b) => Number(!a.folder) - Number(!b.folder) || a.label.localeCompare(b.label));
+    row.folder!.children.sort((a, b) => Number(!a.folder) - Number(!b.folder) || byName(a.label, b.label));
   }
   return root.folder!.children;
 }
@@ -277,6 +297,11 @@ function parentFolderId(id: string): string | null {
 
 /** A row's leading inset by its depth in the tree: a level is 16 points (`ps-4`) past
  * the list's 12; deeper levels than these stay at the last. */
+// The columns' widths, shared by the header and the rows so they line up.
+const typeColumn = "w-16";
+const sizeColumn = "w-20";
+const compressedColumn = "w-24";
+
 const indents = ["ps-3", "ps-7", "ps-11", "ps-15", "ps-19", "ps-23"];
 
 /** A kind of entry in its own color; "other" stays neutral. */
@@ -317,10 +342,21 @@ function FileRow(props: {
         else={
           <>
             <Text class="w-3.5 text-xs text-muted-foreground">{props.expanded ? "▾" : "▸"}</Text>
-            <Text class="text-foreground text-sm font-mono font-medium flex-1" style={{ numberOfLines: 1 }}>{row().label}/</Text>
-            <Text class="text-xs text-muted-foreground">
-              {row().folder?.count} {row().folder?.count === 1 ? "file" : "files"} · {formatBytes(row().folder?.size ?? 0)}
-            </Text>
+            <View class="flex-1 flex-row items-baseline gap-2">
+              <Text class="shrink text-foreground text-sm font-mono font-medium" style={{ numberOfLines: 1 }}>
+                {row().label}/
+              </Text>
+              <Text class="text-xs text-muted-foreground">
+                {row().folder?.count} {row().folder?.count === 1 ? "file" : "files"}
+              </Text>
+            </View>
+            <View class={typeColumn} />
+            <Text class={`${sizeColumn} text-right text-xs text-muted-foreground tabular-nums`}>{formatBytes(row().folder?.size ?? 0)}</Text>
+            <If when={!props.compact}>
+              <Text class={`${compressedColumn} text-right text-xs text-muted-foreground tabular-nums`}>
+                {formatBytes(row().folder?.compressed ?? 0)}
+              </Text>
+            </If>
           </>
         }
       >
@@ -331,12 +367,14 @@ function FileRow(props: {
             <Text class="text-foreground text-sm font-mono flex-1" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
               {row().label}
             </Text>
-            <View class="w-16 flex-row justify-end">
+            <View class={`${typeColumn} flex-row justify-end`}>
               <Badge label={e().kind} tone={kindTone(e().kind)} />
             </View>
-            <Text class="w-20 text-right text-xs text-muted-foreground">{formatBytes(e().size)}</Text>
+            <Text class={`${sizeColumn} text-right text-xs text-muted-foreground tabular-nums`}>{formatBytes(e().size)}</Text>
             <If when={!props.compact}>
-              <Text class="w-24 text-right text-xs text-muted-foreground">{formatBytes(e().compressedSize)} zip</Text>
+              <Text class={`${compressedColumn} text-right text-xs text-muted-foreground tabular-nums`}>
+                {formatBytes(e().compressedSize)}
+              </Text>
             </If>
           </>
         )}
@@ -434,6 +472,15 @@ export function Files(props: { path: string; entries: Entry[] }) {
               onPress={() => expanded.set(new Set(folderIds()))}
             />
             <IconButton icon={collapseAllIcon} label="Collapse all" disabled={expanded().size === 0} onPress={() => expanded.set(new Set())} />
+          </View>
+          <View class="flex-row items-center gap-2 ps-3 pe-5 py-1.5 border-b border-border">
+            <View class="w-3.5" />
+            <Text class="flex-1 text-xs font-medium text-muted-foreground">Name</Text>
+            <Text class={`${typeColumn} text-right text-xs font-medium text-muted-foreground`}>Type</Text>
+            <Text class={`${sizeColumn} text-right text-xs font-medium text-muted-foreground`}>Size</Text>
+            <If when={current() === null}>
+              <Text class={`${compressedColumn} text-right text-xs font-medium text-muted-foreground`}>Compressed</Text>
+            </If>
           </View>
           <List ref={(l) => (list = l)} each={rows()} keyExtractor={(r) => r.id} class="flex-1">
             {(r) => (
