@@ -602,3 +602,18 @@ test("the objects' differences in words", () => {
   expect(objectsInWords({ changed: 1, moved: 0, onlyHere: 2, onlyThere: 0 })).toBe("1 differs · 2 only in this file");
   expect(objectsInWords({ changed: 0, moved: 0, onlyHere: 0, onlyThere: 0 })).toBe("None differ");
 });
+
+test("the header compares with a recent file, which goes first in the recent files", async () => {
+  const recent = [fixturePath("cube_lines.3mf"), fixturePath("cube_v2.3mf")];
+  const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  await app.press("label:cube_lines.3mf");
+  await app.waitFor("text:Plate 1");
+  await app.press("label:Compare With Recent");
+  // The open file is not offered.
+  expect(app.menu()?.map((e) => e.label)).toEqual(["cube_v2.3mf", "Clear Menu"]);
+  await app.chooseMenuItem("cube_v2.3mf");
+  await app.waitFor("text:Stop comparing");
+  expect(app.texts()).toContain("Differences");
+  expect(JSON.parse(app.storage().recent)).toEqual([fixturePath("cube_v2.3mf"), fixturePath("cube_lines.3mf")]);
+});

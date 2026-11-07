@@ -1,5 +1,5 @@
 import { computed, effect, mount, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
-import { isAvailable as isDesktop, Menu } from "nsh/desktop";
+import { isAvailable as isDesktop, Menu, type MenuItem } from "nsh/desktop";
 import { homedir } from "os";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
@@ -65,7 +65,10 @@ function App() {
   });
   async function compareAgainst(path: string) {
     try {
-      other.set(JSON.parse(await Inspector.open(path)) as Report);
+      const opened = JSON.parse(await Inspector.open(path)) as Report;
+      other.set(opened);
+      await recentLoaded;
+      setRecent(withRecent(recent(), opened.path));
     } catch (e) {
       error.set(`Cannot compare: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -95,11 +98,23 @@ function App() {
     missing.set(Inspector.missing(list));
     saveRecent(list);
   };
+  const removeRecent = (path: string) => setRecent(recent().filter((p) => p !== path));
+  const clearRecent = () => setRecent([]);
   const recentActions: RecentActions = {
-    onOpen: (path) => openRecent(path),
-    onRemove: (path) => setRecent(recent().filter((p) => p !== path)),
-    onClear: () => setRecent([]),
+    onOpen: (path) => ifFound(path, load),
+    onRemove: removeRecent,
+    onClear: clearRecent,
   };
+  // The recent files to compare with: all but the open one.
+  const compareActions: RecentActions = {
+    onOpen: (path) => ifFound(path, (p) => {
+      error.set(null);
+      compareAgainst(p);
+    }),
+    onRemove: removeRecent,
+    onClear: clearRecent,
+  };
+  const comparable = () => recent().filter((p) => p !== report()?.path);
   // Loaded before a project opens, so that one goes first.
   const recentLoaded = loadRecent().then((list) => {
     recent.set(list);
@@ -132,24 +147,23 @@ function App() {
     }
   }
 
-  /** Opens a recent file, unless it has gone: then says so, and the list shows it not found. */
-  function openRecent(path: string) {
+  /** Does `then` with a recent file, unless it has gone: then says so, and the lists show it
+   * not found. */
+  function ifFound(path: string, then: (path: string) => void) {
     if (Inspector.missing([path]).length > 0) {
       missing.set(Inspector.missing(recent()));
       error.set(`Cannot find ${splitPath(path).name}: it was moved or deleted.`);
       return;
     }
-    load(path);
+    then(path);
   }
 
-  // The header's menu of recent files, under its button.
+  // The header's menus of recent files, each under its button: to open, and to compare with.
   let recentButton: ViewRef | undefined;
-  async function showRecentMenu() {
-    const at = await recentButton?.measure();
-    await Menu.popup(
-      recentMenu(recent(), missing(), recentActions, home),
-      at ? { x: at.pagePosition.x, y: at.pagePosition.y + at.bounds.size.height + 4 } : undefined,
-    );
+  let compareRecentButton: ViewRef | undefined;
+  async function showMenuUnder(button: ViewRef | undefined, items: MenuItem[]) {
+    const at = await button?.measure();
+    await Menu.popup(items, at ? { x: at.pagePosition.x, y: at.pagePosition.y + at.bounds.size.height + 4 } : undefined);
   }
 
   // The menu bar: File › Open… (⌘O) and Open Recent, with the standard app, Edit and Window menus.
@@ -173,6 +187,13 @@ function App() {
           submenu: [
             { label: "Open…", shortcut: "mod+o", onSelect: pick },
             { label: "Open Recent", submenu: recentMenu(recent(), missing(), recentActions, home) },
+            { type: "separator" },
+            { label: "Compare With…", disabled: !report(), onSelect: compareWith },
+            {
+              label: "Compare With Recent",
+              disabled: !report(),
+              submenu: recentMenu(comparable(), missing(), compareActions, home),
+            },
             { type: "separator" },
             { role: "close" },
           ],
@@ -261,11 +282,24 @@ function App() {
               </View>
               <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">Reading {name()}…</Text>}</If>
               {appearancePicker()}
-              <ActionButton label="Compare with…" onPress={compareWith} />
+              <View class="flex-row items-center gap-0.5">
+                <ActionButton label="Compare with…" onPress={compareWith} />
+                <View ref={(r) => (compareRecentButton = r)}>
+                  <IconButton
+                    icon={chevronDownIcon}
+                    label="Compare With Recent"
+                    onPress={() => showMenuUnder(compareRecentButton, recentMenu(comparable(), missing(), compareActions, home))}
+                  />
+                </View>
+              </View>
               <View class="flex-row items-center gap-0.5">
                 <ActionButton label="Open 3MF…" onPress={pick} />
                 <View ref={(r) => (recentButton = r)}>
-                  <IconButton icon={chevronDownIcon} label="Open Recent" onPress={showRecentMenu} />
+                  <IconButton
+                    icon={chevronDownIcon}
+                    label="Open Recent"
+                    onPress={() => showMenuUnder(recentButton, recentMenu(recent(), missing(), recentActions, home))}
+                  />
                 </View>
               </View>
             </View>

@@ -27,7 +27,8 @@ filament map and slice; an object's filament, parts, faces, copies and own setti
 or that it is on another plate or in one file only); the Settings tab compares key by key.
 
 The last ten projects opened are listed on the start screen, under the ▾ beside "Open 3MF…" and in
-File › Open Recent; one moved or deleted since shows as not found.
+File › Open Recent; one moved or deleted since shows as not found. The ▾ beside "Compare with…" (and
+File › Compare With Recent) compares with one of them; a file compared with joins them too.
 
 ## Develop
 
