@@ -3,9 +3,9 @@
 import { expect, open, test } from "nsh/test";
 import { buildTree, treeKeyAction, visibleRows } from "./ui/Files";
 import { matchesAll, matchParts, searchTerms } from "./ui/controls";
-import { groupByPlate } from "./ui/Objects";
+import { extras, faces, groupByPlate } from "./ui/Objects";
 import { plateColors, projectInfo, sliceTotals } from "./ui/Overview";
-import type { Entry, Obj, Plate } from "./ui/types";
+import type { Entry, Obj, Part, Plate } from "./ui/types";
 
 // A desktop window: files are dropped on desktops only.
 const desktop = { platform: "macos", width: 1100, height: 800 } as const;
@@ -235,6 +235,29 @@ test("pressing a plate in the Overview shows its objects", async () => {
   await app.press("text:Plate 1");
   expect(app.texts()).toContain("Faces");
   expect(app.texts()).toContain("Cube");
+});
+
+test("an object's row says what it has: real overrides, filaments, text, special parts", () => {
+  const part = (over: Partial<Part>): Part => ({
+    id: 1, name: "", subtype: "normal_part", faceCount: 0, matrix: "", extruder: "", text: null, overrides: [], repairs: [], ...over,
+  });
+  const obj = (parts: Part[]): Obj => ({ id: 1, name: "o", extruder: "1", faceCount: 0, plates: [1], instanceCount: 1, overrides: [], parts });
+  // A part's filament is not an override; the same filament as its object's says nothing.
+  expect(extras(obj([part({}), part({ extruder: "1", text: "功\n夫" })]))).toEqual(["Text"]);
+  expect(extras(obj([part({}), part({ extruder: "3" })]))).toEqual(["2 filaments"]);
+  expect(
+    extras(obj([part({ overrides: [{ key: "wall_loops", value: "4" }] }), part({ subtype: "modifier_part" })])),
+  ).toEqual(["1 override", "Modifier"]);
+});
+
+test("an object's faces: its parts' when they all say, else its own", () => {
+  const part = (faceCount: number): Part => ({
+    id: 1, name: "", subtype: "normal_part", faceCount, matrix: "", extruder: "", text: null, overrides: [], repairs: [],
+  });
+  const obj = (faceCount: number, parts: Part[]): Obj => ({ id: 1, name: "", extruder: "1", faceCount, plates: [], instanceCount: 1, overrides: [], parts });
+  expect(faces(obj(12, [part(12), part(1036)]))).toBe(1048);
+  expect(faces(obj(5000, [part(0), part(0)]))).toBe(5000);
+  expect(faces(obj(5000, []))).toBe(5000);
 });
 
 test("the Objects tab lists each plate's objects under column headers", async () => {

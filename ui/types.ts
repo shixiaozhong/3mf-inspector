@@ -71,6 +71,11 @@ export interface Part {
   subtype: string;
   faceCount: number;
   matrix: string;
+  /** The filament the part prints with (its `extruder`), when it says; not an override. */
+  extruder: string;
+  /** What an embossed text part says (`slic3rpe:text`). */
+  text: string | null;
+  /** The settings the part sets for itself. */
   overrides: Kv[];
   repairs: Kv[];
 }

@@ -42,11 +42,18 @@ export function groupByPlate(objects: Obj[], plates: Plate[]): PlateGroup[] {
   return groups;
 }
 
-/** What an object has beyond one plain part: what its row says and why it expands. */
-function extras(o: Obj): string[] {
+/** The filament a part prints with: its own, else its object's. */
+const partFilament = (p: Part, o: Obj) => p.extruder || o.extruder;
+
+/** What an object has beyond one plain part: what its row says and why it expands. Settings
+ * it or its parts set for themselves count as overrides; a part's filament does not. */
+export function extras(o: Obj): string[] {
   const out: string[] = [];
   const overrides = o.overrides.length + o.parts.reduce((n, p) => n + p.overrides.length, 0);
   if (overrides > 0) out.push(count(overrides, "override"));
+  const filaments = new Set(o.parts.map((p) => partFilament(p, o)).filter(Boolean));
+  if (filaments.size > 1) out.push(count(filaments.size, "filament"));
+  if (o.parts.some((p) => p.text)) out.push("Text");
   for (const subtype of new Set(o.parts.map((p) => p.subtype).filter((t) => t !== "normal_part"))) {
     out.push(subtypeName(subtype));
   }
@@ -56,9 +63,13 @@ function extras(o: Obj): string[] {
 
 const expandable = (o: Obj) => o.parts.length > 1 || extras(o).length > 0;
 
-/** An object's faces: its parts' together when it lists them, so the row adds up to what it
- * shows expanded (the slicer's own count leaves negative parts and modifiers out). */
-const faces = (o: Obj) => (o.parts.length > 0 ? o.parts.reduce((n, p) => n + p.faceCount, 0) : o.faceCount);
+/** An object's faces: its parts' together when every part says how many, so the row adds up
+ * to what it shows expanded (the slicer's own count leaves negative parts and modifiers out);
+ * else the object's own (Creality Print records no part counts). */
+export const faces = (o: Obj) =>
+  o.parts.length > 0 && o.parts.every((p) => p.faceCount > 0)
+    ? o.parts.reduce((n, p) => n + p.faceCount, 0)
+    : o.faceCount;
 
 function KvList(props: { items: Kv[] }) {
   return (
@@ -75,14 +86,36 @@ function KvList(props: { items: Kv[] }) {
   );
 }
 
-function PartRow(props: { part: Part }) {
+/** One part of an expanded object: its kind (an embossed text says so, and what it reads when
+ * its name does not), its name, the filament it prints with, and its faces when known. */
+function PartRow(props: { part: Part; object: Obj; filaments: Filament[] }) {
   const p = () => props.part;
+  const text = () => p().text?.replace(/\s*\n\s*/g, " ").trim() ?? "";
+  const filament = () => partFilament(p(), props.object);
+  const color = () => props.filaments.find((f) => String(f.index) === filament())?.color;
   return (
     <View class="gap-1 py-2 border-t border-border">
       <View class="flex-row items-center gap-2">
-        <Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "info"} />
-        <Text class="text-foreground text-sm flex-1">{p().name || `Part ${p().id}`}</Text>
-        <Text class="text-xs text-muted-foreground tabular-nums">{count(p().faceCount, "face")}</Text>
+        <If
+          when={p().text != null}
+          else={<Badge label={subtypeName(p().subtype)} tone={p().subtype === "normal_part" ? "muted" : "info"} />}
+        >
+          <Badge label="Text" tone="info" />
+        </If>
+        <Text class="text-foreground text-sm">{p().name || `Part ${p().id}`}</Text>
+        <If when={text() && text() !== p().name.trim()}>
+          <Text class="text-sm text-muted-foreground">“{text()}”</Text>
+        </If>
+        <View class="flex-1" />
+        <If when={filament()}>
+          <View class="flex-row items-center gap-1.5" tooltip={`Filament ${filament()}`}>
+            <If when={color()}>{(c) => <Swatch color={c()} />}</If>
+            <Text class="text-xs text-muted-foreground tabular-nums">{filament()}</Text>
+          </View>
+        </If>
+        <If when={p().faceCount > 0}>
+          <Text class="text-xs text-muted-foreground tabular-nums">{count(p().faceCount, "face")}</Text>
+        </If>
       </View>
       <If when={p().repairs.length > 0}>
         <View class="flex-row gap-1 flex-wrap">
@@ -147,7 +180,7 @@ function ObjectRow(props: { object: Obj; instances: number; filaments: Filament[
                   <KvList items={o().overrides} />
                 </View>
               </If>
-              <Each of={o().parts}>{(p) => <PartRow part={p()} />}</Each>
+              <Each of={o().parts}>{(p) => <PartRow part={p()} object={o()} filaments={props.filaments} />}</Each>
             </View>
           }
         >

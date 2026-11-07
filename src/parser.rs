@@ -85,7 +85,7 @@ pub struct Filament {
     pub color: String,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, PartialEq)]
 pub struct Kv {
     pub key: String,
     pub value: String,
@@ -155,6 +155,12 @@ pub struct Part {
     pub subtype: String,
     pub face_count: u64,
     pub matrix: String,
+    /// The filament the part prints with (its `extruder`), when it says; not an override.
+    pub extruder: String,
+    /// What an embossed text part says (PrusaSlicer's `slic3rpe:text`, which Creality Print
+    /// and Orca write too).
+    pub text: Option<String>,
+    /// The settings the part sets for itself.
     pub overrides: Vec<Kv>,
     /// Non-zero mesh repair counters (`edges_fixed`, `facets_reversed`, ...).
     pub repairs: Vec<Kv>,
@@ -947,11 +953,14 @@ fn read_part(node: roxmltree::Node) -> Part {
                     match k.as_str() {
                         "name" => part.name = v,
                         "matrix" => part.matrix = v,
+                        "extruder" => part.extruder = v,
                         _ if PART_INFO_KEYS.contains(&k.as_str()) => {}
                         _ => part.overrides.push(Kv { key: k, value: v }),
                     }
                 }
             }
+            // `slic3rpe:text`, by its local name: the prefix may be declared anyhow, or not at all.
+            "text" => part.text = child.attribute("text").map(str::to_owned),
             "mesh_stat" => {
                 for a in child.attributes() {
                     if a.name() == "face_count" {
@@ -1243,6 +1252,26 @@ mod tests {
         assert_eq!(changed("nozzle_diameter"), ["printer"]);
         let colors = r.settings.iter().find(|s| s.key == "filament_colour").unwrap();
         assert!(colors.item_labels.is_none(), "other lists go by number");
+    }
+
+    #[test]
+    fn a_part_says_its_filament_and_text_apart_from_its_overrides() {
+        let xml = r#"<config><object id="1"><metadata key="name" value="Sign"/>
+  <part id="1" subtype="normal_part">
+    <metadata key="name" value="功 夫"/>
+    <metadata key="extruder" value="2"/>
+    <metadata key="wall_loops" value="4"/>
+    <slic3rpe:text text="功&#xA;夫" style_name="x"/>
+  </part>
+</object></config>"#;
+        let text = lenient_xml(xml);
+        let doc = roxmltree::Document::parse(&text).unwrap();
+        let mut report = Report::default();
+        read_model_settings(&doc, &mut report);
+        let part = &report.objects[0].parts[0];
+        assert_eq!(part.extruder, "2");
+        assert_eq!(part.text.as_deref(), Some("功\n夫"));
+        assert_eq!(part.overrides, vec![Kv { key: "wall_loops".into(), value: "4".into() }]);
     }
 
     #[test]
