@@ -1,4 +1,4 @@
-import { Image, resource, Text, View } from "nsh";
+import { Image, resource, Text, token, View } from "nsh";
 import { Inspector } from "3mf-inspector/native";
 
 export function formatBytes(n: number): string {
@@ -60,14 +60,19 @@ export function SectionTitle(props: { title: string }) {
   );
 }
 
-/** A plate's image of the archive, loaded natively as a data: URL: a square as wide as its place. */
+/** A plate's image of the archive, loaded natively as a data: URL: a square as wide as its place,
+ * on a light ground in either appearance, as a slicer shows it (a black model stays visible). A
+ * style, not `bg-thumbnail`: `nsh test`'s class check knows only nsh's own tokens. */
 export function Thumbnail(props: { path: string; entry: string }) {
   const src = resource(
     () => props.entry,
     (entry) => Inspector.image(props.path, entry),
   );
   return (
-    <View class="w-full aspect-square rounded-md bg-muted items-center justify-center overflow-hidden">
+    <View
+      class="w-full aspect-square rounded-md items-center justify-center overflow-hidden"
+      style={{ backgroundColor: token("thumbnail") }}
+    >
       <If when={src()} else={<Text class="text-xs text-muted-foreground">{src.error() ? "No image" : "…"}</Text>}>
         {(s) => <Image src={s()} class="size-full object-contain" />}
       </If>
