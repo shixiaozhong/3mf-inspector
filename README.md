@@ -46,12 +46,28 @@ cargo run --release --example inspect -- project.3mf
 <summary>Build a macOS app</summary>
 
 ```bash
-nsh package --target macos
+scripts/bundle-macos.sh             # builds target/release/package/3MF Inspector.app and a zip of it
+scripts/bundle-macos.sh --install   # and copies it to ~/Applications/
 ```
 
-The app is signed ad hoc for local use and is not notarized. Opening a `.3mf` from Finder is not set up yet.
+The app needs macOS 14 or later. It is signed ad hoc for local use and is not notarized: on another Mac, confirm it in System Settings › Privacy & Security › Open Anyway. Double-clicking a `.3mf` in Finder does not open it yet; drop the file on the window, or `open -a "3MF Inspector" --args project.3mf`.
 
 </details>
+
+<details>
+<summary>Build a portable Windows zip</summary>
+
+On Windows (only Windows can embed the app's icon):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
+
+This builds `target\release\package\3mf-inspector-<version>-windows-x64.zip`. Unzip it anywhere and run `3MF Inspector.exe`; nothing is installed. The exe is not signed, so SmartScreen may ask to confirm it with "More info" → "Run anyway". "Open with" this exe opens a `.3mf` from Explorer.
+
+</details>
+
+Every CI run on `main` also builds both and keeps them for two weeks as the run's artifacts.
 
 ## Features
 
@@ -76,8 +92,8 @@ The app is signed ad hoc for local use and is not notarized. Opening a `.3mf` fr
 
 | Platform | Desktop app | Package |
 |---|---|---|
-| macOS | ✅ | `nsh package --target macos` |
-| Windows | ✅ (CI) | — |
+| macOS | ✅ | `.app` and a zip (`scripts/bundle-macos.sh`) |
+| Windows | ✅ (CI) | portable zip (`scripts/package-windows.ps1`) |
 | Linux | — | — |
 
 CI checks, builds and runs every test, the headless UI tests included, on macOS and Windows; the Rust parser's checks also run on Linux. The app is used day to day on macOS.
@@ -136,6 +152,7 @@ App.tsx              # the window, the start screen, the header and the menu bar
 App.test.tsx         # headless UI and unit tests
 fixtures/            # test projects, all written by generate.py (the same bytes every run)
 examples/inspect.rs  # the report as JSON
+scripts/             # macOS and Windows packaging, and the icon's drawing
 resources/icon.png   # the app icon, drawn by scripts/icon.swift (swift scripts/icon.swift resources/icon.png)
 ```
 

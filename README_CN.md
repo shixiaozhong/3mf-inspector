@@ -46,12 +46,28 @@ cargo run --release --example inspect -- project.3mf
 <summary>打包成 macOS 应用</summary>
 
 ```bash
-nsh package --target macos
+scripts/bundle-macos.sh             # 生成 target/release/package/3MF Inspector.app 和它的 zip
+scripts/bundle-macos.sh --install   # 同时复制到 ~/Applications/
 ```
 
-本地使用的 ad-hoc 签名，不做公证。在 Finder 里双击 `.3mf` 打开还没有做。
+需要 macOS 14 或更高版本。本地使用的 ad-hoc 签名，不做公证：在别的 Mac 上要到「系统设置 › 隐私与安全性」里点「仍要打开」。在 Finder 里双击 `.3mf` 打开还没有做，可以把文件拖进窗口，或者用 `open -a "3MF Inspector" --args project.3mf`。
 
 </details>
+
+<details>
+<summary>打包成 Windows 免安装 zip</summary>
+
+在 Windows 上运行（只有 Windows 能把图标嵌进 exe）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
+
+生成 `target\release\package\3mf-inspector-<版本>-windows-x64.zip`，解压到任意位置后运行 `3MF Inspector.exe`，不需要安装。exe 没有签名，SmartScreen 拦截时点「更多信息」→「仍要运行」。在资源管理器里对 `.3mf` 选「打开方式」并选这个 exe，就能直接打开。
+
+</details>
+
+`main` 上的每次 CI 也会打这两个包，作为该次运行的构建产物保留两周。
 
 ## 功能
 
@@ -76,8 +92,8 @@ nsh package --target macos
 
 | 平台 | 桌面应用 | 打包 |
 |---|---|---|
-| macOS | ✅ | `nsh package --target macos` |
-| Windows | ✅（CI） | — |
+| macOS | ✅ | `.app` 和 zip（`scripts/bundle-macos.sh`） |
+| Windows | ✅（CI） | 免安装 zip（`scripts/package-windows.ps1`） |
 | Linux | — | — |
 
 CI 在 macOS 和 Windows 上做检查、构建并跑全部测试，包括无头 UI 测试；Rust 解析器的检查也在 Linux 上跑。日常使用在 macOS 上。
@@ -136,6 +152,7 @@ App.tsx              # 窗口、首页、标题栏和菜单栏
 App.test.tsx         # 无头 UI 测试和单元测试
 fixtures/            # 测试项目，全部由 generate.py 生成（每次生成的字节都相同）
 examples/inspect.rs  # 输出 JSON 报告
+scripts/             # macOS 和 Windows 打包，以及图标的绘制脚本
 resources/icon.png   # 应用图标，由 scripts/icon.swift 绘制（swift scripts/icon.swift resources/icon.png）
 ```
 

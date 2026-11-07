@@ -59,11 +59,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS app (nsh check, build, test)
+          - name: macOS app (check, test, package)
             os: macos-15
           # Git's default core.autocrlf=true on Windows runners is kept on purpose: sources and the
           # fixtures script then check out with CRLF, as on a typical Windows machine.
-          - name: Windows app (nsh check, build, test)
+          - name: Windows app (check, test, package)
             os: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,3 +108,18 @@ jobs:
         run: |
           python -I fixtures/generate.py
           git diff --exit-code -- fixtures/
+      # The app to hand out, as the scripts build it locally; kept two weeks on each run.
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/bundle-macos.sh
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 3mf-inspector-${{ runner.os }}
+          path: target/release/package/*.zip
+          if-no-files-found: error
+          retention-days: 14

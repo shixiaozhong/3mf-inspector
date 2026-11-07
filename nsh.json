@@ -1,7 +1,7 @@
 {
   "name": "3MF Inspector",
   "id": "com.example.3mfinspector",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "build": 1,
   "icon": "resources/icon.png",
   "rust": ".",
