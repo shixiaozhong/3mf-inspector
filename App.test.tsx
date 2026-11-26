@@ -111,6 +111,18 @@ test("the start screen lists the recent files, and one opens with a press", asyn
   await app.waitFor("text:Plate 1");
 });
 
+test("scrolls the recent panel to open the oldest project in a short window", async () => {
+  const recent = [...Array.from({ length: 9 }, (_, i) => `/gone/recent-${i}.3mf`), fixturePath("cube.3mf")];
+  const app = await open("./App.tsx", { ...desktop, height: 480, storage: { recent: JSON.stringify(recent) } });
+  await app.waitFor("text:Recent");
+  expect(app.texts()).toContain("Open 3MF…");
+  await app.scroll("id:recent-scroll", 1000);
+  expect(app.texts()).toContain("Open 3MF…");
+  expect(app.texts()).toContain("Clear");
+  await app.press("label:cube.3mf");
+  await app.waitFor("text:Plate 1");
+});
+
 test("a recent file is removed from the list, or all with Clear", async () => {
   const recent = [fixturePath("cube.3mf"), "/gone/old.3mf"];
   const app = await open("./App.tsx", { ...desktop, storage: { recent: JSON.stringify(recent) } });

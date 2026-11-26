@@ -1,6 +1,6 @@
 // The projects opened lately, newest first, kept across launches in the app's storage: listed
 // on the start screen, and in the menus (`recentMenu`) once a project is open.
-import { Storage, Text, View } from "nsh";
+import { Scroll, Storage, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { ActionButton, focusRingInset, IconButton } from "./controls";
@@ -105,49 +105,61 @@ export function recentFileMenu(
   ];
 }
 
-/** The start screen's list of recent files: a press opens one; its context menu also compares it
- * with another; its × (on hover) or its context menu removes it from the list; Clear empties the
- * list. A file not found says so. */
-export function RecentFiles(
-  props: RecentActions & {
-    onCompare: (path: string, against: string | null) => void;
-    paths: readonly string[];
-    missing: readonly string[];
-    home?: string;
-  },
-) {
+type RecentFilesProps = RecentActions & {
+  onCompare: (path: string, against: string | null) => void;
+  paths: readonly string[];
+  missing: readonly string[];
+  home?: string;
+};
+
+/** The start screen's recent files, scrolled below a fixed heading. */
+export function RecentFiles(props: RecentFilesProps) {
   return (
-    <View testID="recent" class="gap-1">
-      <View class="flex-row items-center justify-between ps-2">
-        <Text class="text-sm font-medium text-muted-foreground">{t().recent.title}</Text>
+    <View testID="recent" class="flex-1 rounded-xl border border-border bg-card">
+      <View class="flex-row items-center justify-between px-4 pt-3 pb-2">
+        <Text class="text-base font-semibold text-card-foreground">{t().recent.title}</Text>
         <ActionButton label={t().recent.clear} variant="ghost" size="sm" onPress={props.onClear} />
       </View>
-      <Each of={props.paths} key={(p) => p}>
-        {(path) => {
-          const parts = () => splitPath(path(), props.home);
-          const missing = () => props.missing.includes(path());
-          return (
-            <View
-              class="group flex-row items-center gap-1 rounded-md pe-1 hover:bg-muted"
-              onContextMenu={(e) => Menu.popup(recentFileMenu(path(), props.paths, props.missing, props, props.home), e.pagePosition)}
-            >
-              <Button
-                onPress={() => props.onOpen(path())}
-                accessibilityLabel={parts().name}
-                class={`flex-1 gap-0.5 rounded-md px-2 py-1.5 select-none ${focusRingInset}`}
-              >
-                <Text class={`text-sm ${missing() ? "text-muted-foreground" : "text-foreground"}`} style={{ numberOfLines: 1 }}>
-                  {parts().name}
-                </Text>
-                <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
-                  {missing() ? t().recent.notFound(parts().folder) : parts().folder}
-                </Text>
-              </Button>
-              <IconButton icon={closeIcon} label={t().recent.remove} onPress={() => props.onRemove(path())} reveal />
-            </View>
-          );
+      <Scroll
+        testID="recent-scroll"
+        class="max-h-52"
+        contentClass="gap-0.5 ps-2 pe-4 pb-2"
+        scrollbar={{
+          mode: "always",
+          vertical: {
+            class: "absolute inset-y-0 end-0 w-4 px-1 py-1.5",
+            thumbClass: "rounded-full bg-muted-foreground/50 hover:bg-muted-foreground/70",
+            accessibilityLabel: t().recent.title,
+          },
         }}
-      </Each>
+      >
+        <Each of={props.paths} key={(p) => p}>
+          {(path) => {
+            const parts = () => splitPath(path(), props.home);
+            const missing = () => props.missing.includes(path());
+            return (
+              <View
+                class="group flex-row items-center gap-1 rounded-md pe-1 hover:bg-muted"
+                onContextMenu={(e) => Menu.popup(recentFileMenu(path(), props.paths, props.missing, props, props.home), e.pagePosition)}
+              >
+                <Button
+                  onPress={() => props.onOpen(path())}
+                  accessibilityLabel={parts().name}
+                  class={`min-w-0 flex-1 gap-0.5 rounded-md px-2 py-1.5 select-none ${focusRingInset}`}
+                >
+                  <Text class={`text-sm ${missing() ? "text-muted-foreground" : "text-foreground"}`} style={{ numberOfLines: 1 }}>
+                    {parts().name}
+                  </Text>
+                  <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }}>
+                    {missing() ? t().recent.notFound(parts().folder) : parts().folder}
+                  </Text>
+                </Button>
+                <IconButton icon={closeIcon} label={t().recent.remove} onPress={() => props.onRemove(path())} reveal />
+              </View>
+            );
+          }}
+        </Each>
+      </Scroll>
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { computed, effect, mount, platform, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
+import { computed, effect, Image, mount, platform, Scroll, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
 import { currentWindow, isAvailable as isDesktop, Menu, type MenuItem } from "nsh/desktop";
 import { homedir } from "os";
 import { Tabs } from "nsh/base";
@@ -15,6 +15,7 @@ import { loadRecent, RecentFiles, recentMenu, saveRecent, splitPath, withRecent,
 import { Settings } from "./ui/Settings";
 import { isLanguageChoice, language, languageChoice, setLanguageChoice, t, type LanguageChoice } from "./ui/i18n";
 import type { Report } from "./ui/types";
+import appIcon from "./resources/icon.png";
 import chevronDownIcon from "./ui/icons/chevron-down.svg";
 import languageIcon from "./ui/icons/language.svg";
 import monitorIcon from "./ui/icons/monitor.svg";
@@ -399,34 +400,41 @@ function App() {
       <If
         when={report()}
         else={
-          <View class="flex-1 items-center justify-center p-8">
-            <View class="absolute top-4 end-5 flex-row items-center gap-2">
+          <View class="flex-1 min-h-0">
+            <View class="shrink-0 flex-row items-center justify-end gap-2 px-5 pt-4">
               {languagePicker()}
               {appearancePicker()}
             </View>
-            <View class="w-md gap-6">
-              <View
-                class={`items-center justify-center gap-4 rounded-xl border-2 border-dashed p-12 ${dragging() ? "border-info" : "border-border"}`}
-              >
-                <Text class="text-foreground text-2xl font-semibold">3MF Inspector</Text>
-                <Text class="text-muted-foreground">{t().start.drop}</Text>
-                <View class="items-center gap-2">
-                  <ActionButton label={t().start.open} variant="primary" size="lg" onPress={pick} />
-                  <ActionButton label={t().start.compareTwo} variant="ghost" onPress={pickToCompare} />
+            <Scroll bounces={false} class="flex-1 min-h-0" contentClass="grow items-center justify-center p-5 sm:p-8">
+              <View class={`w-full shrink-0 gap-4 md:flex-row ${recent().length ? "max-w-3xl" : "max-w-md"}`}>
+                <View
+                  class={`min-w-0 justify-center gap-5 rounded-xl border border-dashed p-5 sm:p-7 md:flex-1 ${dragging() ? "border-info bg-info/10" : "border-border bg-muted/40"}`}
+                >
+                  <View class="gap-2">
+                    <Image src={appIcon} class="-ms-1 size-11" />
+                    <Text class="text-2xl font-semibold text-foreground">3MF Inspector</Text>
+                    <Text class="text-sm text-muted-foreground">{t().start.drop}</Text>
+                  </View>
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <ActionButton label={t().start.open} variant="primary" onPress={pick} />
+                    <ActionButton label={t().start.compareTwo} variant="default" onPress={pickToCompare} />
+                  </View>
+                  <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">{t().start.reading(name())}</Text>}</If>
+                  <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
                 </View>
-                <If when={loading()}>{(name) => <Text class="text-sm text-muted-foreground">{t().start.reading(name())}</Text>}</If>
-                <If when={error()}>{(msg) => <Text class="text-destructive text-sm">{msg()}</Text>}</If>
+                <If when={recent().length > 0}>
+                  <View class="min-w-0 md:flex-1">
+                    <RecentFiles
+                      paths={recent()}
+                      missing={missing()}
+                      home={home}
+                      {...recentActions}
+                      onCompare={(path, against) => ifFound(path, (p) => compareRecent(p, against))}
+                    />
+                  </View>
+                </If>
               </View>
-              <If when={recent().length > 0}>
-                <RecentFiles
-                  paths={recent()}
-                  missing={missing()}
-                  home={home}
-                  {...recentActions}
-                  onCompare={(path, against) => ifFound(path, (p) => compareRecent(p, against))}
-                />
-              </If>
-            </View>
+            </Scroll>
           </View>
         }
       >
