@@ -5,7 +5,7 @@
   <p>English · <a href="README_CN.md">中文</a></p>
   <a href="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml"><img src="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey?style=flat-square" alt="Platform">
-  <img src="https://img.shields.io/badge/nsh-0.4.0-orange?style=flat-square" alt="nsh 0.4.0">
+  <img src="https://img.shields.io/badge/nsh-0.7.1-orange?style=flat-square" alt="nsh 0.7.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License: Apache-2.0"></a>
 </div>
 
@@ -21,7 +21,7 @@ A slicer's 3MF project is a zip of XML, JSON and images: the meshes, a few hundr
 
 ## Quick start
 
-You need [Rust](https://rustup.rs) (stable) and the [nsh](https://nsh.dev) 0.4.0 CLI (`curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.4.0 sh`).
+You need [Rust](https://rustup.rs) (stable) and the [nsh](https://nsh.dev) 0.7.1 CLI (`curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.7.1 sh`).
 
 ```bash
 git clone https://github.com/shixiaozhong/3mf-inspector.git

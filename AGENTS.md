@@ -6,7 +6,7 @@ Guidance for Codex and other coding agents in this repository.
 
 3MF Inspector is a desktop app that looks inside, checks and compares the 3MF projects of
 Snapmaker Orca, OrcaSlicer and Bambu Studio (Creality Print shares their layout). It only ever
-reads 3MF files. Built with [nsh](https://nsh.dev) 0.4.0 in mixed mode: the UI is TSX, the
+reads 3MF files. Built with [nsh](https://nsh.dev) 0.7.1 in mixed mode: the UI is TSX, the
 parsing is a Rust crate (`nsh.json` has `"rust": "."` and no `"root"`). Targets: macOS and Windows.
 
 Scope: Snapmaker Orca first. Its 3MF layout (`src/libslic3r/Format/bbs_3mf.cpp` in the Snapmaker
@@ -19,7 +19,7 @@ App.tsx               # window, start screen, header, menu bar, recent files, co
 App.test.tsx          # headless UI tests and unit tests of the TS functions
 src/parser.rs         # 3MF -> Report (zip + streaming XML) and the health checks; no UI code
 src/lib.rs            # the `Inspector` native module TSX imports (`3mf-inspector/native`)
-src/windows.rs        # Windows-only: the window's icon (windows-sys)
+src/windows.rs        # Windows-only: the visible window's icon (windows-sys)
 ui/types.ts           # the Report's TS shape: keep in sync with parser.rs (serde camelCase)
 ui/controls.tsx       # the app's styled controls, from the theme's tokens; pages use these
 ui/i18n.ts            # language choice and t()
@@ -36,9 +36,9 @@ examples/inspect.rs   # the Report as JSON, no UI
 ## Setup
 
 - Rust (stable) and the nsh CLI at the version the project uses (CI's `NSH_VERSION`):
-  `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.4.0 sh` on macOS and Linux; on Windows,
-  set `$env:NSH_VERSION = 'v0.4.0'` and run the release's `install.ps1`
-  (`https://github.com/longbridge/nsh/releases/download/v0.4.0/install.ps1`).
+  `curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.7.1 sh` on macOS and Linux; on Windows,
+  set `$env:NSH_VERSION = 'v0.7.1'` and run the release's `install.ps1`
+  (`https://github.com/longbridge/nsh/releases/download/v0.7.1/install.ps1`).
 - Python 3.10+ for `fixtures/generate.py`; Swift (Xcode command line tools) only to redraw the icon.
 - `nsh check` generates the TypeScript declarations in `.nsh/types` (ignored by git), including
   `3mf-inspector/native.d.ts` from `src/lib.rs`. Run it once after cloning.
@@ -73,7 +73,7 @@ Run `nsh check`, `nsh build`, `nsh test`, fmt and clippy before calling work don
   read https://nsh.dev/docs/coding-guides.md and https://nsh.dev/docs/design-guides.md.
 - Never invent an nsh API: look it up in `.nsh/types` (TSX) or the nsh crates' sources (Rust;
   `cargo metadata --format-version 1` gives where they are). The website follows the latest nsh;
-  the project is on 0.4.0, so its types and sources win.
+  the project is on 0.7.1, so its types and sources win.
 - Components run once; only bindings that read a changed signal run again. Read `t()`, props and
   signals inside JSX or a closure, never copy them at the top of a component.
 - `List` cells are reused and can read their item once more after it is gone (a search filtered
@@ -81,12 +81,13 @@ Run `nsh check`, `nsh build`, `nsh test`, fmt and clippy before calling work don
 - Colors come from theme tokens (`nsh.json` `theme.cssVars`, classes like `text-muted-foreground`,
   `token("warning")`); no raw colors in presentation code except data (filament colors).
   Compose pages from `ui/controls.tsx`; extend it rather than styling base components per page.
-- Desktop menus: `Menu.setApplicationMenu` in an `effect` (App.tsx), platform-specific (macOS gets
-  the app and Window menus; Windows gets Exit and F11 full screen). Popups under a button use
-  `Menu.popup` at the button's measured position (`showMenuUnder`).
-- nsh 0.4.0 does not hand the app files the system opens on macOS (no open-document Apple Event
-  handling), so double-clicking a `.3mf` in Finder is not supported; don't add document types to
-  the bundle until that is solved. On Windows, "Open with" passes the path as an argument.
+- Desktop menus register commands and shortcuts through `Menu.setApplicationMenu` in an `effect`
+  (App.tsx). macOS adds the app and Window menus. On Windows, File, Edit and View appear in the
+  app window and open the same menu items with `Menu.popup` at the measured button position
+  (`showMenuUnder`). The Windows File menu has Exit, and F11 toggles full screen.
+- On macOS, open files by dragging them onto the window or passing them as launch arguments.
+  Keep document types out of the bundle until the app can handle Finder's open-document events.
+  On Windows, "Open with" passes the path as an argument.
 - `os.platform()` (nsh's `os` module) says `"windows"`, not Node's `"win32"`; `platform.os` from
   `nsh` says the same.
 

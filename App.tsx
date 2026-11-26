@@ -1,5 +1,5 @@
 import { computed, effect, mount, platform, setColorScheme, signal, Storage, Text, View, type ViewRef } from "nsh";
-import { isAvailable as isDesktop, Menu, Window, type MenuItem } from "nsh/desktop";
+import { currentWindow, isAvailable as isDesktop, Menu, type MenuItem } from "nsh/desktop";
 import { homedir } from "os";
 import { Tabs } from "nsh/base";
 import { Inspector } from "3mf-inspector/native";
@@ -244,21 +244,90 @@ function App() {
   // The header's menus of recent files, each under its button: to open, and to compare with.
   let recentButton: ViewRef | undefined;
   let compareRecentButton: ViewRef | undefined;
-  async function showMenuUnder(button: ViewRef | undefined, items: MenuItem[]) {
+  async function showMenuUnder(button: ViewRef | undefined, items: readonly (MenuItem | false)[]) {
     const at = await button?.measure();
     await Menu.popup(items, at ? { x: at.pagePosition.x, y: at.pagePosition.y + at.bounds.size.height + 4 } : undefined);
   }
 
-  // Native window chrome and menus follow each desktop's conventions.
-  if (isDesktop) {
-    const isMac = platform.os === "macos";
-    effect(() => Window.setTitle(report() ? `${report()!.fileName} — 3MF Inspector` : "3MF Inspector"));
-    if (platform.os === "windows") {
-      try {
-        Inspector.setWindowIcon();
-      } catch (error) {
-        console.warn("Could not set the window icon", error);
-      }
+  const isMac = platform.os === "macos";
+  const isWindows = isDesktop && platform.os === "windows";
+  const window = isDesktop ? currentWindow() : null;
+  let windowedMode: "normal" | "maximized" = "normal";
+  function toggleFullScreen() {
+    const mode = window?.state()?.mode;
+    if (!window || !mode) return;
+    if (mode === "fullScreen") {
+      window.setMode(windowedMode);
+    } else {
+      windowedMode = mode;
+      window.setMode("fullScreen");
+    }
+  }
+
+  const menus = computed<{ id: string; label: string; submenu: (MenuItem | false)[] }[]>(() => [
+    {
+      id: "file",
+      label: t().menu.file,
+      submenu: [
+        { label: t().menu.open, shortcut: "mod+o", onSelect: pick },
+        { label: t().menu.openRecent, submenu: recentMenu(recent(), missing(), recentActions, home, t().menu.clearMenu) },
+        { type: "separator" },
+        { label: t().menu.compareWith, disabled: !report(), onSelect: compareWith },
+        {
+          label: t().menu.compareWithRecent,
+          disabled: !report(),
+          submenu: recentMenu(comparable(), missing(), compareActions, home),
+        },
+        { type: "separator" },
+        isMac ? { role: "close" } : { role: "quit", label: t().menu.exit },
+      ],
+    },
+    {
+      id: "edit",
+      label: t().menu.edit,
+      submenu: [
+        { role: "undo", label: t().menu.undo },
+        { role: "redo", label: t().menu.redo },
+        { type: "separator" },
+        { role: "cut", label: t().menu.cut },
+        { role: "copy", label: t().menu.copy },
+        { role: "paste", label: t().menu.paste },
+        { role: "selectAll", label: t().menu.selectAll },
+      ],
+    },
+    {
+      id: "view",
+      label: t().menu.view,
+      submenu: [
+        { label: t().menu.language, submenu: languageItems() },
+        {
+          label: t().menu.appearance,
+          submenu: appearances().map(({ value, label }) => ({
+            label, checked: appearance() === value, onSelect: () => chooseAppearance(value),
+          })),
+        },
+        !isMac && { type: "separator" },
+        !isMac && { label: t().menu.fullScreen, shortcut: "f11", onSelect: toggleFullScreen },
+      ],
+    },
+  ]);
+
+  if (window) {
+    effect(() => {
+      const opened = report();
+      window.set({ title: opened ? `${opened.fileName} — 3MF Inspector` : "3MF Inspector" });
+    });
+    if (isWindows) {
+      let iconSet = false;
+      effect(() => {
+        if (iconSet || !window.state()?.visible) return;
+        iconSet = true;
+        try {
+          Inspector.setWindowIcon();
+        } catch (error) {
+          console.warn("Could not set the window icon", error);
+        }
+      });
     }
     effect(() =>
       Menu.setApplicationMenu([
@@ -274,48 +343,7 @@ function App() {
             { role: "quit" },
           ],
         },
-        {
-          label: t().menu.file,
-          submenu: [
-            { label: t().menu.open, shortcut: "mod+o", onSelect: pick },
-            { label: t().menu.openRecent, submenu: recentMenu(recent(), missing(), recentActions, home, t().menu.clearMenu) },
-            { type: "separator" },
-            { label: t().menu.compareWith, disabled: !report(), onSelect: compareWith },
-            {
-              label: t().menu.compareWithRecent,
-              disabled: !report(),
-              submenu: recentMenu(comparable(), missing(), compareActions, home),
-            },
-            { type: "separator" },
-            isMac ? { role: "close" } : { role: "quit", label: t().menu.exit },
-          ],
-        },
-        {
-          label: t().menu.edit,
-          submenu: [
-            { role: "undo", label: t().menu.undo },
-            { role: "redo", label: t().menu.redo },
-            { type: "separator" },
-            { role: "cut", label: t().menu.cut },
-            { role: "copy", label: t().menu.copy },
-            { role: "paste", label: t().menu.paste },
-            { role: "selectAll", label: t().menu.selectAll },
-          ],
-        },
-        {
-          label: t().menu.view,
-          submenu: [
-            { label: t().menu.language, submenu: languageItems() },
-            {
-              label: t().menu.appearance,
-              submenu: appearances().map(({ value, label }) => ({
-                label, checked: appearance() === value, onSelect: () => chooseAppearance(value),
-              })),
-            },
-            !isMac && { type: "separator" },
-            !isMac && { role: "toggleFullScreen", label: t().menu.fullScreen, shortcut: "f11" },
-          ],
-        },
+        ...menus(),
         isMac && {
           label: t().menu.window,
           submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "toggleFullScreen" }],
@@ -353,6 +381,21 @@ function App() {
         else if (file) load(file);
       }}
     >
+      <If when={isWindows}>
+        {/* NSH attaches the application menu to a hidden window on Windows. */}
+        <View class="shrink-0 flex-row items-center gap-1 border-b border-border px-2 py-1">
+          <Each of={menus()} key={(menu) => menu.id}>
+            {(menu) => {
+              let button: ViewRef | undefined;
+              return (
+                <View ref={(r) => (button = r)}>
+                  <ActionButton label={menu().label} size="sm" variant="ghost" onPress={() => showMenuUnder(button, menu().submenu)} />
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
       <If
         when={report()}
         else={

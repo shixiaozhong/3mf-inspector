@@ -37,11 +37,31 @@ test("starts empty", async () => {
   expect(app.texts()).toContain("Open 3MF…");
 });
 
-test("starts on Windows without a native window in headless mode", async () => {
+test("opens a dropped project on Windows in headless mode", async () => {
   const app = await open("./App.tsx", { ...desktop, platform: "windows" });
   expect(app.texts()).toContain("3MF Inspector");
   await app.dropFiles("3MF Inspector", [fixture("cube.3mf")]);
   await app.waitFor("text:cube.3mf");
+});
+
+test("closing the last macOS window quits the app", async () => {
+  const app = await openCube();
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(true);
+});
+
+test("the Windows window menus open a recent file and toggle full screen", async () => {
+  const app = await open("./App.tsx", { ...desktop, platform: "windows", storage: { recent: JSON.stringify([fixturePath("cube.3mf")]) } });
+  await app.waitFor("text:Recent");
+  await app.press("File");
+  await app.chooseMenuItem("Open Recent > cube.3mf");
+  await app.waitFor("text:Plate 1");
+  const window = app.window("main");
+  await app.press("View");
+  await app.chooseMenuItem("Full Screen");
+  expect(window.state()?.mode).toBe("fullScreen");
+  await app.keyboard.press("f11");
+  expect(window.state()?.mode).toBe("normal");
 });
 
 // The path the app reports for a fixture: `/…`, or `C:\\…` / `\\…` on Windows (tests run from `asset:`
@@ -501,6 +521,7 @@ test("the preview's icon buttons have names", async () => {
   await app.press("Files (7)");
   await app.press("Metadata/");
   await app.press("project_settings.config");
+  await app.waitFor("id:find");
   await app.type("id:find", "1.75");
   await app.press("label:Next match");
   await app.waitFor("text:1 / 4");

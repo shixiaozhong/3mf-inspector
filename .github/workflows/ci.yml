@@ -16,8 +16,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # The CLI the app is built and tested with; update with nsh-core and nsh-base in Cargo.toml.
-  NSH_VERSION: v0.4.0
+  # The CLI the app is built and tested with; update with nsh-core in Cargo.toml.
+  NSH_VERSION: v0.7.1
 
 defaults:
   run:

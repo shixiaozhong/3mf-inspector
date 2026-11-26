@@ -1,5 +1,6 @@
 //! Window icons for NSH's development host as well as the packaged executable.
-//! NSH 0.4 loads an executable resource, but its development host has no app icon.
+//! The development host sets its icon on the backing window. The visible
+//! app window needs its own icon when the executable has no icon resource.
 
 use std::sync::OnceLock;
 
@@ -7,7 +8,8 @@ use windows_sys::Win32::{
     Foundation::{HWND, LPARAM},
     UI::WindowsAndMessaging::{
         CreateIconFromResourceEx, DestroyIcon, EnumWindows, GetClassNameW, GetSystemMetrics, GetWindowThreadProcessId,
-        HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, SendMessageW, WM_SETICON,
+        HICON, ICON_BIG, ICON_SMALL, IsWindowVisible, LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, SendMessageW,
+        WM_SETICON,
     },
 };
 
@@ -68,7 +70,10 @@ unsafe extern "system" fn find_window(window: HWND, found: LPARAM) -> i32 {
     unsafe {
         GetWindowThreadProcessId(window, &mut process);
         let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
-        if process == std::process::id() && class[..length as usize].iter().copied().eq("NshWindow".encode_utf16()) {
+        if process == std::process::id()
+            && IsWindowVisible(window) != 0
+            && class[..length as usize].iter().copied().eq("NshWindow".encode_utf16())
+        {
             *(found as *mut HWND) = window;
             return 0;
         }

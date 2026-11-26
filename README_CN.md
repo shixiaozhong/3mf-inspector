@@ -5,7 +5,7 @@
   <p><a href="README.md">English</a> · 中文</p>
   <a href="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml"><img src="https://github.com/shixiaozhong/3mf-inspector/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey?style=flat-square" alt="Platform">
-  <img src="https://img.shields.io/badge/nsh-0.4.0-orange?style=flat-square" alt="nsh 0.4.0">
+  <img src="https://img.shields.io/badge/nsh-0.7.1-orange?style=flat-square" alt="nsh 0.7.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License: Apache-2.0"></a>
 </div>
 
@@ -21,7 +21,7 @@
 
 ## 快速开始
 
-需要 [Rust](https://rustup.rs)（stable）和 [nsh](https://nsh.dev) 0.4.0 命令行工具（`curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.4.0 sh`）。
+需要 [Rust](https://rustup.rs)（stable）和 [nsh](https://nsh.dev) 0.7.1 命令行工具（`curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.7.1 sh`）。
 
 ```bash
 git clone https://github.com/shixiaozhong/3mf-inspector.git

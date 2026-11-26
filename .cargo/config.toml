@@ -26,8 +26,3 @@ opt-level = 3
 # The app's own parser too (a small crate: rebuilds stay quick).
 [profile.dev.package.nsh-app-3mf-inspector]
 opt-level = 2
-# The preview's editor: loading a 46 MB model into its rope and line index.
-[profile.dev.package.ropey]
-opt-level = 3
-[profile.dev.package.nsh-base]
-opt-level = 3

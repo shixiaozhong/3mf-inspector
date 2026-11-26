@@ -5,6 +5,9 @@
   "build": 1,
   "icon": "resources/icon.png",
   "rust": ".",
+  "application": {
+    "quitMode": "lastWindowClosed"
+  },
   "theme": {
     "cssVars": {
       "light": {

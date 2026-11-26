@@ -24,7 +24,7 @@ pub struct Inspector;
 
 #[module]
 impl Inspector {
-    /// Sets the Windows title-bar and task-switcher icons, including development runs.
+    /// Sets the visible Windows window's title-bar and task-switcher icons.
     pub fn set_window_icon() -> Result<(), String> {
         #[cfg(windows)]
         windows::set_icon()?;
